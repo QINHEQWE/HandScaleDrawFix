@@ -68,6 +68,7 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
+1.0.3 - Version resource metadata (CompanyName, LegalCopyright) and internal cleanup; no behaviour change.
 1.0.2 - Configuration reduced to bEnabled and bDiagnosticOnly; the target scale (1.0), both skeletons and restore-on-sheathe are fixed.
 1.0.1 - Restore the original hand scale even when the weapon is already drawn when the skeleton first appears (save loaded with the weapon out, or the 3D rebuilt while drawn).
 1.0.0 - Initial release.

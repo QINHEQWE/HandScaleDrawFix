@@ -14,9 +14,11 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
+            VALUE "CompanyName", "QINHEQWE"
             VALUE "FileDescription", "HandScaleDrawFix - restores hand bone scale to 1.0 while a weapon is drawn"
             VALUE "FileVersion", "@PROJECT_VERSION@"
             VALUE "InternalName", "HandScaleDrawFix"
+            VALUE "LegalCopyright", "Copyright (C) 2026 QINHEQWE"
             VALUE "OriginalFilename", "HandScaleDrawFix.dll"
             VALUE "ProductName", "HandScaleDrawFix"
             VALUE "ProductVersion", "@PROJECT_VERSION@"

@@ -36,7 +36,7 @@ Menu Framework dependency.
 
 ## Requirements and compatibility
 
-- SKSE64 2.0.0+. The 1.0.0 build was verified at the main menu (SKSE loads the
+- SKSE64 2.0.0+. The 1.0.3 build was verified at the main menu (SKSE loads the
   plugin, `dispatch message (8)` / kDataLoaded is reached, and the plugin logs
   `hooked PlayerCharacter::Update vfunc 0xAD`) on three runtimes:
   - Skyrim SE 1.5.97 - SKSE 2.0.20 + `version-1-5-97-0.bin` (+ BEES 1.3
@@ -47,7 +47,8 @@ Menu Framework dependency.
   hand corrections, 96 restores, no skipped restores or missing nodes) and
   1.0.2 (8 draw/sheathe cycles, 32 corrections, 32 restores, including loading
   a save with the weapon already drawn and restoring the value seen on draw).
-  The 1.0.1 baseline-capture change is also covered by the host tests below.
+  1.0.3 differs from 1.0.2 only in version-resource metadata and internal
+  cleanup.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).
@@ -91,7 +92,7 @@ Common lines:
 
 | Line | Meaning |
 | --- | --- |
-| `HandScaleDrawFix 1.0.2 loaded` | Plugin loaded |
+| `HandScaleDrawFix 1.0.3 loaded` | Plugin loaded |
 | `config: ... enabled=true diag=false` | Parsed INI values |
 | `hooked PlayerCharacter::Update vfunc 0xAD` | Hook installed |
 | `weapon out (3P tree): enforcing hand scale 1.000` | Draw state detected; started managing that tree |

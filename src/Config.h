@@ -33,8 +33,8 @@ namespace HandScaleDrawFix
 				SKSE::log::warn("GetModuleFileNameW failed (len={}, err={}); config path may be wrong", exeLen, GetLastError());
 			}
 
-			iniPathW = (exeDir / L"Data" / L"SKSE" / L"Plugins" / L"HandScaleDrawFix.ini").wstring();
-			iniPath = WideToUtf8(iniPathW);
+			const std::wstring iniPathW = (exeDir / L"Data" / L"SKSE" / L"Plugins" / L"HandScaleDrawFix.ini").wstring();
+			const std::string iniPath = WideToUtf8(iniPathW);
 
 			std::error_code ec;
 			if (!std::filesystem::exists(iniPathW, ec)) {
@@ -51,9 +51,6 @@ namespace HandScaleDrawFix
 
 		std::atomic<bool> enabled{ true };
 		std::atomic<bool> diagnosticOnly{ false };
-
-		std::wstring iniPathW;
-		std::string	 iniPath;
 
 	private:
 		Config() = default;
