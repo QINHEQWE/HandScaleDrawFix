@@ -610,8 +610,6 @@ namespace
 		} mirror[2]{};
 
 		bool prevActive = false;
-		int	 activeFrames = 0;
-		int	 maxActiveRun = 0;
 
 		for (int frame = 0; frame < a_frames; ++frame) {
 			// --- random world mutations ---
@@ -748,7 +746,6 @@ namespace
 						mirror[t].pendingSheathe[n] = false;
 					}
 				}
-				activeFrames = 0;
 			}
 			if (left) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
@@ -831,16 +828,10 @@ namespace
 						}
 					}
 				}
-			} else {
-				++activeFrames;
-				if (activeFrames > maxActiveRun) {
-					maxActiveRun = activeFrames;
-				}
 			}
 
 			prevActive = w.active;
 		}
-		(void)maxActiveRun;
 	}
 
 	void RunAllFuzz()

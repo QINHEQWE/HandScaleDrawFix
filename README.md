@@ -36,17 +36,18 @@ Menu Framework dependency.
 
 ## Requirements and compatibility
 
-- SKSE64 2.0.0+. The same DLL was verified at the main menu (SKSE loads the
+- SKSE64 2.0.0+. The 1.0.0 build was verified at the main menu (SKSE loads the
   plugin, `dispatch message (8)` / kDataLoaded is reached, and the plugin logs
   `hooked PlayerCharacter::Update vfunc 0xAD`) on three runtimes:
   - Skyrim SE 1.5.97 - SKSE 2.0.20 + `version-1-5-97-0.bin` (+ BEES 1.3
     `BackportedESLSupport.dll` when `Data` carries 1.71-header masters)
   - Skyrim AE 1.6.1170 - SKSE 2.2.8 + `versionlib-1-6-1170-0.bin`
   - Skyrim AE 1.7.104 - SKSE 2.3.1 + `versionlib-1-7-104-0.bin`
-  In-game draw/sheathe behavior was verified on 1.6.1170 for 1.0.0 (24
-  draw/sheathe cycles, 96 hand corrections, 96 restores, no skipped restores or
-  missing nodes). The 1.0.1 baseline-capture change and the 1.0.2 configuration
-  cleanup are covered by the host tests below.
+  Behavior was verified in-game on 1.6.1170: 1.0.0 (24 draw/sheathe cycles, 96
+  hand corrections, 96 restores, no skipped restores or missing nodes) and
+  1.0.2 (8 draw/sheathe cycles, 32 corrections, 32 restores, including loading
+  a save with the weapon already drawn and restoring the value seen on draw).
+  The 1.0.1 baseline-capture change is also covered by the host tests below.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).
