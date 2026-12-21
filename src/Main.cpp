@@ -72,18 +72,11 @@ namespace HandScaleDrawFix
 			const auto& cfg = Config::GetSingleton();
 
 			Core::FrameConfig frameConfig{};
-			frameConfig.treeEnabled[Core::kThirdPerson] = cfg.thirdPerson.load();
-			frameConfig.treeEnabled[Core::kFirstPerson] = cfg.firstPerson.load();
-			frameConfig.restoreOnSheathe = cfg.restoreOnSheathe.load();
 			frameConfig.diagnosticOnly = cfg.diagnosticOnly.load();
-			frameConfig.targetScale = cfg.targetScale.load();
 
 			Core::FrameSample sample{};
 			sample.active = IsWeaponOut(a_player);
 			for (int t = 0; t < Core::kTreeCount; ++t) {
-				if (!frameConfig.treeEnabled[t]) {
-					continue;
-				}
 				auto* root = a_player->Get3D(t == Core::kFirstPerson);
 				if (!root) {
 					continue;
@@ -142,7 +135,7 @@ namespace HandScaleDrawFix
 		g_reconciler.Reset();
 		PlayerUpdateHook::Install();
 		const auto& cfg = Config::GetSingleton();
-		SKSE::log::info("HandScaleDrawFix {} installed (enabled={} target={:.3f} diag={})",
-			kVersionString, cfg.enabled.load(), cfg.targetScale.load(), cfg.diagnosticOnly.load());
+		SKSE::log::info("HandScaleDrawFix {} installed (enabled={} diag={})",
+			kVersionString, cfg.enabled.load(), cfg.diagnosticOnly.load());
 	}
 }

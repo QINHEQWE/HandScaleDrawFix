@@ -2,7 +2,6 @@
 
 #include "pch.h"
 #include "Version.h"
-#include "StateLogic.h"
 
 namespace HandScaleDrawFix
 {
@@ -45,31 +44,13 @@ namespace HandScaleDrawFix
 			const wchar_t* p = iniPathW.c_str();
 
 			enabled = GetPrivateProfileIntW(L"General", L"bEnabled", 1, p) != 0;
-			firstPerson = GetPrivateProfileIntW(L"General", L"bFirstPerson", 1, p) != 0;
-			thirdPerson = GetPrivateProfileIntW(L"General", L"bThirdPerson", 1, p) != 0;
-			restoreOnSheathe = GetPrivateProfileIntW(L"General", L"bRestoreOnSheathe", 1, p) != 0;
 			diagnosticOnly = GetPrivateProfileIntW(L"General", L"bDiagnosticOnly", 0, p) != 0;
 
-			wchar_t buf[64]{};
-			GetPrivateProfileStringW(L"General", L"fHandScale", L"1.0", buf, static_cast<DWORD>(std::size(buf)), p);
-			float parsed = static_cast<float>(std::wcstod(buf, nullptr));
-			const float clamped = StateLogic::ClampTargetScale(parsed);
-			if (clamped != parsed) {
-				SKSE::log::warn("fHandScale '{}' is invalid or out of range; using {:.3f}", WideToUtf8(buf), clamped);
-			}
-			targetScale = clamped;
-
-			SKSE::log::info("config: {} enabled={} target={:.3f} 3p={} 1p={} restoreOnSheathe={} diag={}",
-				iniPath, enabled.load(), targetScale.load(), thirdPerson.load(), firstPerson.load(),
-				restoreOnSheathe.load(), diagnosticOnly.load());
+			SKSE::log::info("config: {} enabled={} diag={}", iniPath, enabled.load(), diagnosticOnly.load());
 		}
 
-		std::atomic<bool>  enabled{ true };
-		std::atomic<bool>  firstPerson{ true };
-		std::atomic<bool>  thirdPerson{ true };
-		std::atomic<bool>  restoreOnSheathe{ true };
-		std::atomic<bool>  diagnosticOnly{ false };
-		std::atomic<float> targetScale{ 1.0f };
+		std::atomic<bool> enabled{ true };
+		std::atomic<bool> diagnosticOnly{ false };
 
 		std::wstring iniPathW;
 		std::string	 iniPath;

@@ -1,8 +1,8 @@
 # HandScaleDrawFix
 
 An SKSE64 plugin that forces the local scale of `NPC L Hand [LHnd]` and
-`NPC R Hand [RHnd]` to `1.0` (configurable) while a weapon is drawn, and
-restores the pre-draw sheathed value when the weapon is put away.
+`NPC R Hand [RHnd]` to `1.0` while a weapon is drawn, and restores the pre-draw
+sheathed value when the weapon is put away.
 
 Built in the same single-DLL + INI style as LegSeatFix. It requires only SKSE64,
 Address Library, and a skeleton that provides the `NPC L/R Hand` nodes (both the
@@ -45,8 +45,8 @@ Menu Framework dependency.
   - Skyrim AE 1.7.104 - SKSE 2.3.1 + `versionlib-1-7-104-0.bin`
   In-game draw/sheathe behavior was verified on 1.6.1170 for 1.0.0 (24
   draw/sheathe cycles, 96 hand corrections, 96 restores, no skipped restores or
-  missing nodes). The 1.0.1 baseline-capture change is covered by the host
-  tests below.
+  missing nodes). The 1.0.1 baseline-capture change and the 1.0.2 configuration
+  cleanup are covered by the host tests below.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).
@@ -73,11 +73,13 @@ INI changes also require a restart).
 | Key | Default | Description |
 | --- | --- | --- |
 | `bEnabled` | 1 | Master switch; 0 = never write to the skeleton |
-| `fHandScale` | 1.0 | Hand bone local scale written while a weapon is drawn, range 0.05-5.0 |
-| `bThirdPerson` | 1 | Process the third-person 3D tree |
-| `bFirstPerson` | 1 | Process the first-person 3D tree |
-| `bRestoreOnSheathe` | 1 | 1 = restore the value sampled before the draw on sheathe; 0 = keep the written value (hands stay at `fHandScale` after the first draw) |
 | `bDiagnosticOnly` | 0 | 1 = only write log entries, never modify the skeleton; useful to verify trigger timing and current values |
+
+Fixed behaviour: target scale 1.0, both the third-person and first-person
+skeletons are processed, and the original hand scale is restored on sheathe.
+Older INI files that still contain the removed keys (`fHandScale`,
+`bThirdPerson`, `bFirstPerson`, `bRestoreOnSheathe`) keep working; the extra
+keys are ignored.
 
 ## Log
 
@@ -88,8 +90,8 @@ Common lines:
 
 | Line | Meaning |
 | --- | --- |
-| `HandScaleDrawFix 1.0.1 loaded` | Plugin loaded |
-| `config: ... target=1.000 ...` | Parsed INI values |
+| `HandScaleDrawFix 1.0.2 loaded` | Plugin loaded |
+| `config: ... enabled=true diag=false` | Parsed INI values |
 | `hooked PlayerCharacter::Update vfunc 0xAD` | Hook installed |
 | `weapon out (3P tree): enforcing hand scale 1.000` | Draw state detected; started managing that tree |
 | `... no sheathed sample yet; using hand scale 0.8300 seen on draw as the restore value` | No sheathed frame was sampled for this node yet (save loaded while drawn, or the 3D tree / node rebuilt while drawn); the value seen before the first correction becomes the restore baseline |
@@ -108,15 +110,14 @@ Common lines:
 
 `src/Core.h` is an SKSE-free state machine and `src/StateLogic.h` holds the pure
 decision helpers; `Main.cpp` only samples nodes, applies the writes returned by
-Core, and formats log events. `tests/StateLogicTests.cpp` covers 15 scenarios
-(basic draw/sheathe, restore disabled, third value on sheathe, draw-at-load and
+Core, and formats log events. `tests/StateLogicTests.cpp` covers 13 scenarios
+(basic draw/sheathe, third value on sheathe, draw-at-load and
 rebuild-while-drawn baseline capture, missing nodes, unusable (NaN) baseline
-guards, warning de-duplication, diagnostic mode, independent/disabled 1P/3P
-trees, custom target/tolerance, etc.) plus a randomized fault-injection stress
-test: 6 configs x 12,000 frames each with random draw/sheathe, skeleton
-rebuilds, missing nodes, per-frame animation rewrites, external values, and
-config variants - about 355,099 assertions in total. Both Debug and Release
-configurations pass.
+guards, warning de-duplication, diagnostic mode, independent 1P/3P trees,
+tolerance, etc.) plus a randomized fault-injection stress test: 2 configs x
+20,000 frames each with random draw/sheathe, skeleton rebuilds, missing nodes,
+per-frame animation rewrites, external values, and diagnostic mode - about
+244,028 assertions in total. Both Debug and Release configurations pass.
 
 ## Build
 

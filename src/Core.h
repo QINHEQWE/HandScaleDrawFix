@@ -11,6 +11,7 @@
 namespace HandScaleDrawFix::Core
 {
 	inline constexpr float kEpsilon = 0.0005f;
+	inline constexpr float kTargetScale = 1.0f;
 	inline constexpr int   kTreeCount = 2;
 	inline constexpr int   kNodeCount = 2;
 	inline constexpr int   kThirdPerson = 0;
@@ -47,10 +48,7 @@ namespace HandScaleDrawFix::Core
 
 	struct FrameConfig
 	{
-		bool  treeEnabled[kTreeCount]{ true, true };
-		bool  restoreOnSheathe{ true };
-		bool  diagnosticOnly{ false };
-		float targetScale{ 1.0f };
+		bool diagnosticOnly{ false };
 	};
 
 	// node == nullptr means the node is missing this frame. node is an opaque
@@ -93,9 +91,6 @@ namespace HandScaleDrawFix::Core
 			std::vector<Write>& a_writes, std::vector<Event>& a_events)
 		{
 			for (int treeIndex = 0; treeIndex < kTreeCount; ++treeIndex) {
-				if (!a_cfg.treeEnabled[treeIndex]) {
-					continue;
-				}
 				StepTree(treeIndex, a_cfg, a_sample.active, a_sample.trees[treeIndex], a_writes, a_events);
 			}
 		}
@@ -152,7 +147,7 @@ namespace HandScaleDrawFix::Core
 			const bool entering = a_active && !tree.wasActive;
 			tree.wasActive = a_active;
 			if (entering) {
-				Emit(a_events, EventKind::WeaponOutEntered, a_treeIndex, 0, a_cfg.targetScale);
+				Emit(a_events, EventKind::WeaponOutEntered, a_treeIndex, 0, kTargetScale);
 			}
 
 			for (int nodeIndex = 0; nodeIndex < kNodeCount; ++nodeIndex) {
@@ -193,7 +188,7 @@ namespace HandScaleDrawFix::Core
 
 				if (a_active && a_cfg.diagnosticOnly && !ns.diagEntryLogged) {
 					ns.diagEntryLogged = true;
-					Emit(a_events, EventKind::DiagEntry, a_treeIndex, nodeIndex, current, a_cfg.targetScale);
+					Emit(a_events, EventKind::DiagEntry, a_treeIndex, nodeIndex, current, kTargetScale);
 				}
 
 				if (!a_active) {
@@ -203,9 +198,7 @@ namespace HandScaleDrawFix::Core
 						if (ns.episodeWrites > 0) {
 							Emit(a_events, EventKind::EpisodeSummary, a_treeIndex, nodeIndex, 0.0f, 0.0f, ns.episodeWrites);
 						}
-						if (!a_cfg.restoreOnSheathe) {
-							// leave the written value; the next idle animation decides what stays
-						} else if (!ns.hasBaseline) {
+						if (!ns.hasBaseline) {
 							Emit(a_events, EventKind::NoSheathedBaseline, a_treeIndex, nodeIndex, current);
 						} else if (StateLogic::CanRestoreOwnedValue(ns.wrote, current, ns.lastWritten, kEpsilon)) {
 							a_writes.push_back(Write{ .node = sampleNode.node, .value = ns.baselineScale });
@@ -230,14 +223,14 @@ namespace HandScaleDrawFix::Core
 					continue;
 				}
 
-				if (!StateLogic::ShouldWriteScale(current, a_cfg.targetScale, kEpsilon)) {
+				if (!StateLogic::ShouldWriteScale(current, kTargetScale, kEpsilon)) {
 					continue;
 				}
 
 				if (a_cfg.diagnosticOnly) {
 					if (!ns.diagLogged) {
 						ns.diagLogged = true;
-						Emit(a_events, EventKind::DiagMismatch, a_treeIndex, nodeIndex, current, a_cfg.targetScale);
+						Emit(a_events, EventKind::DiagMismatch, a_treeIndex, nodeIndex, current, kTargetScale);
 					}
 					continue;
 				}
@@ -245,12 +238,12 @@ namespace HandScaleDrawFix::Core
 				// Called after the original PlayerCharacter::Update so this is the last
 				// write of the frame; animations that key the hand bone scale are
 				// overwritten again on the next frame.
-				a_writes.push_back(Write{ .node = sampleNode.node, .value = a_cfg.targetScale });
+				a_writes.push_back(Write{ .node = sampleNode.node, .value = kTargetScale });
 				ns.wrote = true;
-				ns.lastWritten = a_cfg.targetScale;
+				ns.lastWritten = kTargetScale;
 				if (!ns.loggedThisEpisode) {
 					ns.loggedThisEpisode = true;
-					Emit(a_events, EventKind::HandWrite, a_treeIndex, nodeIndex, current, a_cfg.targetScale);
+					Emit(a_events, EventKind::HandWrite, a_treeIndex, nodeIndex, current, kTargetScale);
 				}
 				++ns.episodeWrites;
 			}

@@ -12,7 +12,7 @@ if(DEFINED ENV{VCPKG_ROOT} AND NOT DEFINED CMAKE_TOOLCHAIN_FILE)
     endif()
 endif()
 
-project(HandScaleDrawFix VERSION 1.0.1 LANGUAGES CXX)
+project(HandScaleDrawFix VERSION 1.0.2 LANGUAGES CXX)
 
 option(BUILD_PLUGIN_TESTS "Build host-side state-logic tests (no SKSE runtime needed)" ON)
 

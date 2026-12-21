@@ -21,12 +21,9 @@ CONFIGURATION
 HandScaleDrawFix.ini sits next to the DLL in Data/SKSE/Plugins. Restart the game after editing it.
 
 bEnabled = 1            Master switch. 0 = do nothing.
-fHandScale = 1.0        Scale written to both hand bones while a weapon is out (0.05 - 5.0).
-bThirdPerson = 1        Process the third-person skeleton.
-bFirstPerson = 1        Process the first-person skeleton.
-bRestoreOnSheathe = 1   1 = restore the original hand scale on sheathe.
-                        0 = leave fHandScale in place (hands stay at 1.0 after the first draw).
-bDiagnosticOnly = 0     1 = log the values that would be changed, never write.
+bDiagnosticOnly = 0     1 = log only, never write to the skeleton.
+
+Fixed behaviour: the plugin always targets scale 1.0 on both hand bones, on both the third-person and first-person skeletons, and restores the original scale on sheathe. Older INI files that still contain fHandScale, bThirdPerson, bFirstPerson or bRestoreOnSheathe keep working; the extra keys are ignored.
 
 A log is written to Documents/My Games/Skyrim Special Edition/SKSE/HandScaleDrawFix.log. It records draw transitions, the values that were corrected, and whether the sheathed value was restored.
 
@@ -71,5 +68,6 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
+1.0.2 - Configuration reduced to bEnabled and bDiagnosticOnly; the target scale (1.0), both skeletons and restore-on-sheathe are fixed.
 1.0.1 - Restore the original hand scale even when the weapon is already drawn when the skeleton first appears (save loaded with the weapon out, or the 3D rebuilt while drawn).
 1.0.0 - Initial release.

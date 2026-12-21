@@ -99,7 +99,7 @@ namespace
 			Core::FrameSample sample{};
 			sample.active = active;
 			for (int t = 0; t < Core::kTreeCount; ++t) {
-				if (!cfg.treeEnabled[t] || !trees[t].present) {
+				if (!trees[t].present) {
 					continue;
 				}
 				sample.trees[t].root = trees[t].root;
@@ -199,54 +199,6 @@ namespace
 
 		w.Step();
 		Check(w.writes.empty() && w.events.empty(), "sheathed again: no writes or events");
-	}
-
-	void TestRestoreDisabled()
-	{
-		MockWorld w;
-		w.cfg.restoreOnSheathe = false;
-		w.BuildTree(0, 0.83f);
-		w.Step();
-
-		w.active = true;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "restore-disabled: drawn enforces 1.0");
-		w.active = false;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "restore-disabled: sheathe leaves 1.0 in place");
-		Check(w.writes.empty(), "restore-disabled: no restore write");
-		Check(w.Count(EventKind::RestoreOwned) == 0, "restore-disabled: no RestoreOwned event");
-		Check(w.Count(EventKind::EpisodeSummary) == 2, "restore-disabled: summary still logged");
-
-		// The sheathed baseline is now 1.0, so the next draw needs no write.
-		w.Step();
-		w.active = true;
-		w.Step();
-		Check(w.writes.empty(), "restore-disabled: later draw with 1.0 baseline needs no write");
-		w.active = false;
-		w.Step();
-		Check(w.writes.empty() && Near(w.trees[0].nodes[0].scale, 1.0f), "restore-disabled: later sheathe writes nothing");
-	}
-
-	void TestRestoreDisabledWithIdleReset()
-	{
-		MockWorld w;
-		w.cfg.restoreOnSheathe = false;
-		w.BuildTree(0, 0.83f);
-		w.Step();
-		w.active = true;
-		w.Step();
-		w.active = false;
-		// The idle animation resets the bones on its own before our post-Update step.
-		w.trees[0].nodes[0].scale = 0.83f;
-		w.trees[0].nodes[1].scale = 0.83f;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 0.83f), "restore-disabled: idle animation value is not fought");
-		Check(w.writes.empty(), "restore-disabled: no write on sheathe frame");
-		w.Step();
-		w.active = true;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "restore-disabled: resamples the new 0.83 baseline next draw");
 	}
 
 	void TestThirdValueOnSheatheIsNotOverwritten()
@@ -549,24 +501,8 @@ namespace
 		Check(w.Count(EventKind::DiagEntry, 0, 0) == 0, "diag-late: entry is not repeated");
 	}
 
-	void TestTreeDisabledAndIndependent()
+	void TestTreesIndependent()
 	{
-		MockWorld w;
-		w.cfg.treeEnabled[1] = false;
-		w.BuildTree(0, 0.83f);
-		w.BuildTree(1, 0.90f);
-		w.Step();
-		w.active = true;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "disabled-tree: enabled 3P enforced");
-		Check(Near(w.trees[1].nodes[0].scale, 0.90f), "disabled-tree: disabled 1P untouched");
-		Check(w.writes.size() == 2, "disabled-tree: only 3P writes");
-		w.active = false;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 0.83f), "disabled-tree: 3P restores");
-		Check(Near(w.trees[1].nodes[0].scale, 0.90f), "disabled-tree: 1P still untouched");
-
-		// Both enabled, independent baselines and lifetimes.
 		MockWorld v;
 		v.BuildTree(0, 0.83f);
 		v.BuildTree(1, 0.90f);
@@ -591,21 +527,8 @@ namespace
 		Check(Near(v.trees[1].nodes[0].scale, 0.85f), "trees: recreated 1P tree restores the value it was built with");
 	}
 
-	void TestCustomTargetAndTolerance()
+	void TestToleranceAndTargetBaseline()
 	{
-		MockWorld w;
-		w.cfg.targetScale = 1.25f;
-		w.BuildTree(0, 0.83f);
-		w.Step();
-		w.active = true;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.25f), "custom-target: enforces 1.25");
-		const auto* write = w.Find(EventKind::HandWrite, 0, 0);
-		Check(write && Near(write->a, 0.83f) && Near(write->b, 1.25f), "custom-target: HandWrite carries from/to");
-		w.active = false;
-		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 0.83f), "custom-target: restores 0.83");
-
 		// Within tolerance: no write.
 		MockWorld v;
 		v.BuildTree(0, 1.0002f);
@@ -617,21 +540,23 @@ namespace
 		v.Step();
 		Check(v.writes.empty(), "tolerance: nothing to restore");
 
-		// Target equal to baseline, animation perturbs during drawn state.
+		// Baseline already at target, animation perturbs during drawn state.
 		MockWorld u;
-		u.cfg.targetScale = 0.83f;
-		u.BuildTree(0, 0.83f);
+		u.BuildTree(0, 1.0f);
 		u.Step();
 		u.active = true;
 		u.Step();
 		Check(u.writes.empty(), "target==baseline: no write needed at draw");
-		u.trees[0].nodes[0].scale = 1.0f;
-		u.trees[0].nodes[1].scale = 1.0f;
+		u.trees[0].nodes[0].scale = 0.83f;
+		u.trees[0].nodes[1].scale = 0.83f;
 		u.Step();
-		Check(Near(u.trees[0].nodes[0].scale, 0.83f), "target==baseline: animation perturbation corrected");
+		Check(Near(u.trees[0].nodes[0].scale, 1.0f), "target==baseline: animation perturbation corrected");
+		const auto* write = u.Find(EventKind::HandWrite, 0, 0);
+		Check(write && Near(write->a, 0.83f) && Near(write->b, 1.0f), "target==baseline: HandWrite carries 0.83 -> 1.0");
 		u.active = false;
 		u.Step();
-		Check(Near(u.trees[0].nodes[0].scale, 0.83f), "target==baseline: sheathe leaves 0.83");
+		Check(Near(u.trees[0].nodes[0].scale, 1.0f), "target==baseline: sheathe keeps 1.0");
+		Check(u.Count(EventKind::RestoreOwned) == 2, "target==baseline: restore of 1.0 logged");
 	}
 
 	void TestStateLogicPure()
@@ -648,14 +573,6 @@ namespace
 		Check(CanRestoreOwnedValue(true, 1.0002f, 1.0f, eps), "logic: owned with noise restorable");
 		Check(!CanRestoreOwnedValue(false, 1.0f, 1.0f, eps), "logic: never-written not restored");
 		Check(!CanRestoreOwnedValue(true, 0.852f, 1.0f, eps), "logic: third value not overwritten");
-
-		Check(ClampTargetScale(1.0f) == 1.0f, "logic: target 1.0");
-		Check(ClampTargetScale(0.0f) == 1.0f, "logic: zero falls back to 1.0");
-		Check(ClampTargetScale(-2.0f) == 1.0f, "logic: negative falls back to 1.0");
-		Check(ClampTargetScale(std::nanf("")) == 1.0f, "logic: NaN falls back to 1.0");
-		Check(ClampTargetScale(INFINITY) == 1.0f, "logic: infinity falls back to 1.0");
-		Check(ClampTargetScale(100.0f) == kMaxTargetScale, "logic: clamps high");
-		Check(ClampTargetScale(0.001f) == kMinTargetScale, "logic: clamps low");
 
 		Check(IsUsableScale(1.0f), "logic: 1.0 is usable");
 		Check(IsUsableScale(0.0001f), "logic: small positive scale is usable");
@@ -779,9 +696,6 @@ namespace
 
 			// --- update mirrors for identity changes that happened this frame ---
 			for (int t = 0; t < Core::kTreeCount; ++t) {
-				if (!w.cfg.treeEnabled[t]) {
-					continue;
-				}
 				auto& m = mirror[t];
 				if (!w.trees[t].present) {
 					m = TreeMirror{};
@@ -808,7 +722,7 @@ namespace
 			// present node on its first active frame as the restore baseline.
 			if (w.active) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.cfg.treeEnabled[t] || !w.trees[t].present) {
+					if (!w.trees[t].present) {
 						continue;
 					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
@@ -827,9 +741,6 @@ namespace
 			const bool left = !w.active && prevActive;
 			if (entered) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.cfg.treeEnabled[t]) {
-						continue;
-					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
 						mirror[t].episodeValid[n] = mirror[t].baselineValid[n];
 						mirror[t].episodeWrote[n] = false;
@@ -841,12 +752,9 @@ namespace
 			}
 			if (left) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.cfg.treeEnabled[t]) {
-						continue;
-					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
 						mirror[t].pendingSheathe[n] = mirror[t].episodeValid[n] && mirror[t].episodeWrote[n] &&
-							w.cfg.restoreOnSheathe && !w.cfg.diagnosticOnly;
+							!w.cfg.diagnosticOnly;
 					}
 				}
 			}
@@ -855,7 +763,7 @@ namespace
 			if (w.cfg.diagnosticOnly) {
 				Check(w.writes.empty(), "fuzz: diagnostic only never writes");
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.trees[t].present || !w.cfg.treeEnabled[t]) {
+					if (!w.trees[t].present) {
 						continue;
 					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
@@ -866,7 +774,7 @@ namespace
 				}
 			} else {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.cfg.treeEnabled[t] || !w.trees[t].present) {
+					if (!w.trees[t].present) {
 						continue;
 					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
@@ -876,16 +784,14 @@ namespace
 						}
 						const float post = w.trees[t].nodes[n].scale;
 						if (w.active) {
-							Check(Near(post, w.cfg.targetScale), "fuzz: active frame ends at target");
-							if (!Near(pre[t][n], w.cfg.targetScale)) {
+							Check(Near(post, Core::kTargetScale), "fuzz: active frame ends at target");
+							if (!Near(pre[t][n], Core::kTargetScale)) {
 								mirror[t].episodeWrote[n] = true;
 							}
 						} else {
-							if (!w.cfg.restoreOnSheathe) {
-								Check(Near(post, pre[t][n]), "fuzz: restore disabled leaves sheathed value alone");
-							} else if (mirror[t].pendingSheathe[n]) {
-								if (Near(pre[t][n], w.cfg.targetScale)) {
-									Check(Near(post, mirror[t].episodeBaseline[n]), "fuzz: pending restore writes frozen baseline");
+							if (mirror[t].pendingSheathe[n]) {
+								if (Near(pre[t][n], Core::kTargetScale)) {
+									Check(Near(post, mirror[t].episodeBaseline[n]), "fuzz: pending restore writes the frozen baseline");
 								} else {
 									Check(Near(post, pre[t][n]), "fuzz: owned restore skipped when node holds external value");
 								}
@@ -901,12 +807,9 @@ namespace
 			// Event-stream sanity.
 			int handWriteEvents = 0;
 			for (const auto& e : w.events) {
-				if (!w.cfg.treeEnabled[e.tree]) {
-					Check(false, "fuzz: event for a disabled tree");
-				}
 				if (e.kind == EventKind::HandWrite) {
 					++handWriteEvents;
-					Check(Near(e.b, w.cfg.targetScale), "fuzz: HandWrite target matches config");
+					Check(Near(e.b, Core::kTargetScale), "fuzz: HandWrite target matches the fixed target");
 					Check(!Near(e.a, e.b), "fuzz: HandWrite only logged for a real mismatch");
 				}
 			}
@@ -918,7 +821,7 @@ namespace
 			// --- update baseline mirror from post-step values while sheathed ---
 			if (!w.active) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
-					if (!w.cfg.treeEnabled[t] || !w.trees[t].present) {
+					if (!w.trees[t].present) {
 						continue;
 					}
 					for (int n = 0; n < Core::kNodeCount; ++n) {
@@ -943,28 +846,11 @@ namespace
 	void RunAllFuzz()
 	{
 		Core::FrameConfig base{};
-		RunFuzz(0x51F1D001u, 12000, base);
-
-		Core::FrameConfig noRestore = base;
-		noRestore.restoreOnSheathe = false;
-		RunFuzz(0x51F1D002u, 12000, noRestore);
-
-		Core::FrameConfig custom = base;
-		custom.targetScale = 1.25f;
-		RunFuzz(0x51F1D003u, 12000, custom);
+		RunFuzz(0x51F1D001u, 20000, base);
 
 		Core::FrameConfig diag = base;
 		diag.diagnosticOnly = true;
-		RunFuzz(0x51F1D004u, 12000, diag);
-
-		Core::FrameConfig thirdOnly = base;
-		thirdOnly.treeEnabled[1] = false;
-		RunFuzz(0x51F1D005u, 12000, thirdOnly);
-
-		Core::FrameConfig lowerTarget = base;
-		lowerTarget.targetScale = 0.90f;
-		lowerTarget.treeEnabled[0] = false;
-		RunFuzz(0x51F1D006u, 12000, lowerTarget);
+		RunFuzz(0x51F1D002u, 20000, diag);
 	}
 }
 
@@ -972,8 +858,6 @@ int main()
 {
 	TestStateLogicPure();
 	TestBasicDrawnRestoresSheathedValue();
-	TestRestoreDisabled();
-	TestRestoreDisabledWithIdleReset();
 	TestThirdValueOnSheatheIsNotOverwritten();
 	TestDrawnAtLoadWithoutSheathedBaseline();
 	TestBaselineFromDrawGuards();
@@ -983,8 +867,8 @@ int main()
 	TestMissingWarningLifetime();
 	TestDiagnosticOnly();
 	TestDiagnosticNodeAppearsMidDraw();
-	TestTreeDisabledAndIndependent();
-	TestCustomTargetAndTolerance();
+	TestTreesIndependent();
+	TestToleranceAndTargetBaseline();
 	RunAllFuzz();
 
 	if (g_failures != 0) {
