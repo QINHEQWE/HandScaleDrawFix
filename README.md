@@ -1,0 +1,143 @@
+# HandScaleDrawFix
+
+An SKSE64 plugin that forces the local scale of `NPC L Hand [LHnd]` and
+`NPC R Hand [RHnd]` to `1.0` (configurable) while a weapon is drawn, and
+restores the pre-draw sheathed value when the weapon is put away.
+
+Built in the same single-DLL + INI style as LegSeatFix. It requires only SKSE64,
+Address Library, and a skeleton that provides the `NPC L/R Hand` nodes (both the
+vanilla skeleton and XPMSSE-based skeletons have them). No RaceMenu,
+MuSkeletonEditor, or SKSE Menu Framework dependency.
+
+## Behaviour
+
+- Hooks `PlayerCharacter::Update` (vtable slot `0xAD`). The original Update
+  (animation / skeleton update) runs first, then the plugin writes
+  `node->local.scale`, making the written value the frame's final value.
+- Every weapon state except `kSheathed` counts as "weapon out": `kWantToDraw`,
+  `kDrawing`, `kDrawn`, `kWantToSheathe`, `kSheathing`. The correction therefore
+  covers the draw animation, the drawn stance, and the sheathe animation.
+- Handles the third-person and first-person 3D trees independently; their state
+  is tracked separately through `Get3D(true/false)`.
+- Re-resolves nodes every frame (no cross-frame node pointer cache). A change of
+  the 3D root or of a node's identity resets that tree/node's state.
+- Samples the current hand scale on every sheathed frame as the "sheathed
+  baseline". On sheathe it restores that value only if the node still holds the
+  value this plugin wrote (tolerance 0.0005); if an animation or another plugin
+  wrote a third value, the restore is skipped and logged. If the node is missing
+  on the exact sheathe frame, the restore is deferred to the first frame the node
+  is visible again.
+- Player only; NPCs and followers are not touched (same scope as LegSeatFix).
+- Only the `local.scale` of the hand bone nodes is written. Position, rotation,
+  other bones, and weapon nodes are untouched.
+
+## Requirements and compatibility
+
+- SKSE64 2.0.0+. The same DLL was verified at the main menu (SKSE loads the
+  plugin, `dispatch message (8)` / kDataLoaded is reached, and the plugin logs
+  `hooked PlayerCharacter::Update vfunc 0xAD`) on three runtimes:
+  - Skyrim SE 1.5.97 - SKSE 2.0.20 + `version-1-5-97-0.bin` (+ BEES 1.3
+    `BackportedESLSupport.dll` when `Data` carries 1.71-header masters)
+  - Skyrim AE 1.6.1170 - SKSE 2.2.8 + `versionlib-1-6-1170-0.bin`
+  - Skyrim AE 1.7.104 - SKSE 2.3.1 + `versionlib-1-7-104-0.bin`
+  In-game draw/sheathe behavior was verified on 1.6.1170 (24 draw/sheath
+  cycles, 96 hand corrections, 96 restores, no skipped restores or missing nodes).
+- Address Library for SKSE Plugins.
+- A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
+  XPMSSE, 3BA, and UBE skeletons all do).
+- Player only. Co-exists with LegSeatFix, which shares the
+  `PlayerCharacter::Update` slot `0xAD` (tested together locally).
+- Restart the game after editing the INI. No dependency on CME, RaceMenu, or
+  MuSkeletonEditor; when used alongside "Fixed Female Hand Size", the actual
+  runtime sheathed value is sampled (0.8300 in local testing).
+
+## Installation
+
+Copy these two files into your mod manager's mod folder:
+
+```
+<mod>/SKSE/Plugins/HandScaleDrawFix.dll
+<mod>/SKSE/Plugins/HandScaleDrawFix.ini
+```
+
+Enable the mod and restart the game (SKSE loads plugin DLLs only at startup;
+INI changes also require a restart).
+
+## Configuration (HandScaleDrawFix.ini)
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `bEnabled` | 1 | Master switch; 0 = never write to the skeleton |
+| `fHandScale` | 1.0 | Hand bone local scale written while a weapon is drawn, range 0.05-5.0 |
+| `bThirdPerson` | 1 | Process the third-person 3D tree |
+| `bFirstPerson` | 1 | Process the first-person 3D tree |
+| `bRestoreOnSheathe` | 1 | 1 = restore the value sampled before the draw on sheathe; 0 = keep the written value (hands stay at `fHandScale` after the first draw) |
+| `bDiagnosticOnly` | 0 | 1 = only write log entries, never modify the skeleton; useful to verify trigger timing and current values |
+
+## Log
+
+`Documents/My Games/Skyrim Special Edition/SKSE/HandScaleDrawFix.log`
+(truncated on every launch).
+
+Common lines:
+
+| Line | Meaning |
+| --- | --- |
+| `HandScaleDrawFix 1.0.0 loaded` | Plugin loaded |
+| `config: ... target=1.000 ...` | Parsed INI values |
+| `hooked PlayerCharacter::Update vfunc 0xAD` | Hook installed |
+| `weapon out (3P tree): enforcing hand scale 1.000` | Draw state detected; started managing that tree |
+| `NPC R Hand [RHnd] (3P): hand scale 0.8300 -> 1.0000 while weapon is out` | First actual correction (logged once per node per draw episode; 0.8300 is a measured example, while the XPMSSE female skeleton file commonly stores 0.852) |
+| `NPC R Hand [RHnd] (3P): corrected hand scale 47 time(s) while the weapon was out` | Summary logged on sheathe; a count > 1 means an animation or another plugin rewrote the value while drawn and this plugin overrode it every frame |
+| `NPC R Hand [RHnd] (3P): restored sheathed hand scale 1.0000 -> 0.8300` | Restored the value sampled before the draw |
+| `restore skipped; node holds X, ours was Y` | On sheathe another writer had already set a third value; left untouched |
+| `no sheathed baseline; leaving hand scale at 1.0000` | Game was saved/loaded while the weapon was already drawn (no sheathed baseline sampled yet); value kept on sheathe |
+| `3P 3D root changed; hand state reset` | 3D tree rebuilt (load, equipment change, view switch); old baselines discarded |
+| `... node identity changed; hand state reset` | A node was recreated under the same 3D root; that node's old baseline discarded |
+| `[DIAG] ... hand scale X on draw (target Y)` | With `bDiagnosticOnly=1`, first time a node is visible while drawn |
+| `[DIAG] ... hand scale X would be reset to Y` | With `bDiagnosticOnly=1`, a mismatch that would be corrected |
+| `hand node not found: ...` | Skeleton has no node with that name (incompatible skeleton); warned once per 3D lifetime |
+
+## Tests
+
+`src/Core.h` is an SKSE-free state machine and `src/StateLogic.h` holds the pure
+decision helpers; `Main.cpp` only samples nodes, applies the writes returned by
+Core, and formats log events. `tests/StateLogicTests.cpp` covers 13 scenarios
+(basic draw/sheathe, restore disabled, third value on sheathe, draw-at-load
+without a baseline, 3D rebuild, node identity change under the same root,
+missing node and deferred restore, warning de-duplication, diagnostic mode,
+independent/disabled 1P/3P trees, custom target/tolerance, etc.) plus a
+randomized fault-injection stress test: 6 configs x 12,000 frames each with
+random draw/sheathe, skeleton rebuilds, missing nodes, per-frame animation
+rewrites, external values, and config variants - about 354,644 assertions in
+total. Both Debug and Release configurations pass.
+
+## Build
+
+Toolchain: VS 2022 Build Tools (MSVC 14.44) + CMake 3.31 + `C:/dev/vcpkg`
+(static triplet). `extern/CommonLibSSE-NG` is vendored in the repository.
+
+```bat
+set VCPKG_ROOT=C:\dev\vcpkg
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64 -DBUILD_TESTS=OFF -DENABLE_SKYRIM_VR=OFF
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release
+```
+
+Output: `build\Release\HandScaleDrawFix.dll`; test executable:
+`build\Release\HandScaleDrawFixTests.exe`.
+
+Dependency check:
+
+```bat
+dumpbin /DEPENDENTS build\Release\HandScaleDrawFix.dll
+```
+
+Only system DLLs (`KERNEL32.dll`, `ole32.dll`, `VERSION.dll`, `USER32.dll`,
+`SHELL32.dll`) should appear; `MSVCP140.dll`, `VCRUNTIME140.dll`, `spdlog.dll`,
+and `fmt.dll` must not.
+
+## License
+
+GPL-3.0, see `LICENSE.txt` (same as LegSeatFix; statically links
+CommonLibSSE-NG).

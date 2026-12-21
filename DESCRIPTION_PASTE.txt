@@ -1,0 +1,75 @@
+HandScaleDrawFix
+
+Restore hand bone scale to 1.0 while a weapon is drawn - and put it back when sheathed.
+
+THE PROBLEM
+
+Vanilla Skyrim gives female characters slightly smaller hand bones than male characters (the XPMSSE female skeleton stores about 0.85 local scale on NPC L Hand / NPC R Hand, which reads as about 0.83 at runtime in my setup). RaceMenu presets and custom hand-size adjustments can move that value further in either direction. Because held weapons follow the hand bone, smaller or oversized hands can clip through the weapon or make it look like the character is not gripping it properly during weapon-holding animations.
+
+WHAT THIS DOES
+
+While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] and NPC R Hand [RHnd] on both the third-person and first-person skeletons.
+
+"Weapon out" covers the whole draw / drawn / sheathe window: kWantToDraw, kDrawing, kDrawn, kWantToSheathe and kSheathing. The write runs right after PlayerCharacter::Update, so it is the last hand-scale write of the frame. If an animation or another plugin rewrites the hand scale while the weapon is out, the plugin puts it back to 1.0 on the next frame.
+
+While the weapon is sheathed, the plugin samples the current hand scale every frame. When you sheathe, that sampled sheathed value is restored - but only if the node still holds the value this plugin wrote. If something else wrote a third value in the meantime, the node is left untouched and the log records why.
+
+No ESP, no scripts, no records, nothing written into your save, and nothing else on the skeleton is changed.
+
+CONFIGURATION
+
+HandScaleDrawFix.ini sits next to the DLL in Data/SKSE/Plugins. Restart the game after editing it.
+
+bEnabled = 1            Master switch. 0 = do nothing.
+fHandScale = 1.0        Scale written to both hand bones while a weapon is out (0.05 - 5.0).
+bThirdPerson = 1        Process the third-person skeleton.
+bFirstPerson = 1        Process the first-person skeleton.
+bRestoreOnSheathe = 1   1 = restore the sampled sheathed value on sheathe.
+                        0 = leave fHandScale in place (hands stay at 1.0 after the first draw).
+bDiagnosticOnly = 0     1 = log the values that would be changed, never write.
+
+A log is written to Documents/My Games/Skyrim Special Edition/SKSE/HandScaleDrawFix.log. It records draw transitions, the values that were corrected, and whether the sheathed value was restored.
+
+REQUIREMENTS
+
+- SKSE64 (2.0.0 or newer) - https://skse.silverlock.org/
+- Address Library for SKSE Plugins - https://www.nexusmods.com/skyrimspecialedition/mods/32444
+
+No skeleton mod is required: the vanilla skeleton already provides NPC L Hand [LHnd] and NPC R Hand [RHnd] (XPMSSE, 3BA and UBE skeletons include them too). No other mod is required, and there is no ESP or ESL.
+
+Tested on Skyrim SE/AE 1.6.1170. 1.5.97 and 1.7.104 are theoretically supported as well.
+
+LIMITS
+
+- Player only. NPCs and followers are not touched.
+- Only the NPC L/R Hand bone local scale is written. CME hand factors, finger bones, weapon nodes, position and rotation are untouched (finger bones and CME hand children inherit the hand bone scale).
+- If you load a save while the weapon is already drawn, there is no sheathed value to restore yet: hands stay at 1.0 after the first sheathe, then normal sampling resumes.
+
+INSTALLATION
+
+Install with MO2 or Vortex, or extract the archive into your Data folder. Enable HandScaleDrawFix and restart the game.
+
+UNINSTALLATION
+
+Disable or delete the mod. There is no ESP and no save data.
+
+CREDITS
+
+- CommonLibSSE-NG - plugin framework - https://github.com/CharmedBaryon/CommonLibSSE-NG
+- SKSE64 team - https://skse.silverlock.org/
+- meh321 - Address Library for SKSE Plugins - https://www.nexusmods.com/skyrimspecialedition/mods/32444
+- XPMSSE - skeleton and node layout reference - https://www.nexusmods.com/skyrimspecialedition/mods/1988
+
+SOURCE AND LICENSE
+
+This mod is free software under the GNU GPL v3.0 or later. You may modify and redistribute it under the same license.
+
+Full source code: https://github.com/QINHEQWE/HandScaleDrawFix
+The main download includes LICENSE.txt (unmodified GPL-3.0 text) and README.md; the optional source package is available on the Files tab.
+License text: https://www.gnu.org/licenses/gpl-3.0.txt
+
+Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
+
+VERSION HISTORY
+
+1.0.0 - Initial release.

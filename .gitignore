@@ -1,0 +1,28 @@
+# Build output (819 MB of object files, never commit)
+build/
+out/
+generated/
+
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# Compiled artefacts
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+
+# Logs
+*.log
+
+# Release archives
+*.zip
+*.rar
+*.7z
