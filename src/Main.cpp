@@ -40,6 +40,9 @@ namespace HandScaleDrawFix
 			case Core::EventKind::NodeMissing:
 				SKSE::log::warn("hand node not found: {} ({} tree) - skipped; the skeleton must provide NPC L/R Hand nodes", node, tree);
 				break;
+			case Core::EventKind::BaselineFromDraw:
+				SKSE::log::info("{} ({}): no sheathed sample yet; using hand scale {:.4f} seen on draw as the restore value", node, tree, a_event.a);
+				break;
 			case Core::EventKind::EpisodeSummary:
 				SKSE::log::info("{} ({}): corrected hand scale {} time(s) while the weapon was out", node, tree, a_event.count);
 				break;

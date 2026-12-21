@@ -12,7 +12,7 @@ While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] an
 
 "Weapon out" covers the whole draw / drawn / sheathe window: kWantToDraw, kDrawing, kDrawn, kWantToSheathe and kSheathing. The write runs right after PlayerCharacter::Update, so it is the last hand-scale write of the frame. If an animation or another plugin rewrites the hand scale while the weapon is out, the plugin puts it back to 1.0 on the next frame.
 
-While the weapon is sheathed, the plugin samples the current hand scale every frame. When you sheathe, that sampled sheathed value is restored - but only if the node still holds the value this plugin wrote. If something else wrote a third value in the meantime, the node is left untouched and the log records why.
+While the weapon is sheathed, the plugin samples the current hand scale every frame. If the weapon is already out when the skeleton first appears (loading a save with the weapon out, or the 3D being rebuilt while drawn), the value seen before the first correction is used as the restore value instead. When you sheathe, that value is restored - but only if the node still holds the value this plugin wrote. If something else wrote a third value in the meantime, the node is left untouched and the log records why.
 
 No ESP, no scripts, no records, nothing written into your save, and nothing else on the skeleton is changed.
 
@@ -24,7 +24,7 @@ bEnabled = 1            Master switch. 0 = do nothing.
 fHandScale = 1.0        Scale written to both hand bones while a weapon is out (0.05 - 5.0).
 bThirdPerson = 1        Process the third-person skeleton.
 bFirstPerson = 1        Process the first-person skeleton.
-bRestoreOnSheathe = 1   1 = restore the sampled sheathed value on sheathe.
+bRestoreOnSheathe = 1   1 = restore the original hand scale on sheathe.
                         0 = leave fHandScale in place (hands stay at 1.0 after the first draw).
 bDiagnosticOnly = 0     1 = log the values that would be changed, never write.
 
@@ -43,7 +43,6 @@ LIMITS
 
 - Player only. NPCs and followers are not touched.
 - Only the NPC L/R Hand bone local scale is written. CME hand factors, finger bones, weapon nodes, position and rotation are untouched (finger bones and CME hand children inherit the hand bone scale).
-- If you load a save while the weapon is already drawn, there is no sheathed value to restore yet: hands stay at 1.0 after the first sheathe, then normal sampling resumes.
 
 INSTALLATION
 
@@ -72,4 +71,5 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
+1.0.1 - Restore the original hand scale even when the weapon is already drawn when the skeleton first appears (save loaded with the weapon out, or the 3D rebuilt while drawn).
 1.0.0 - Initial release.

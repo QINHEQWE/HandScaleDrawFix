@@ -282,26 +282,104 @@ namespace
 		w.BuildTree(0, 0.83f);
 		w.active = true;
 		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "load-drawn: enforces 1.0 without a baseline");
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "load-drawn: enforces 1.0 without a sheathed sample");
 		Check(w.Count(EventKind::WeaponOutEntered) == 1, "load-drawn: entering logged");
+		Check(w.Count(EventKind::BaselineFromDraw) == 2, "load-drawn: value seen on draw becomes the restore baseline");
+		const auto* drawnBaseline = w.Find(EventKind::BaselineFromDraw, 0, 0);
+		Check(drawnBaseline && Near(drawnBaseline->a, 0.83f), "load-drawn: baseline carries the pre-correction value");
 
 		w.active = false;
 		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "load-drawn: sheathe leaves 1.0 because no baseline");
-		Check(w.writes.empty(), "load-drawn: no restore write");
-		Check(w.Count(EventKind::NoSheathedBaseline) == 2, "load-drawn: no-baseline logged per hand");
+		Check(Near(w.trees[0].nodes[0].scale, 0.83f) && Near(w.trees[0].nodes[1].scale, 0.83f), "load-drawn: sheathe restores the value seen on draw");
+		Check(w.Count(EventKind::RestoreOwned) == 2, "load-drawn: restore logged");
+		Check(w.Count(EventKind::NoSheathedBaseline) == 0, "load-drawn: no missing-baseline warning");
 
-		// Now sheathed sampling picks up 1.0; an external idle change updates the baseline.
+		// Sheathed sampling now takes over from the restored value.
 		w.Step();
-		w.trees[0].nodes[0].scale = 0.83f;
-		w.trees[0].nodes[1].scale = 0.83f;
+		w.trees[0].nodes[0].scale = 0.70f;
+		w.trees[0].nodes[1].scale = 0.70f;
 		w.Step();
 		w.active = true;
 		w.Step();
 		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "load-drawn: later draw works");
 		w.active = false;
 		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 0.83f), "load-drawn: later sheathe restores 0.83");
+		Check(Near(w.trees[0].nodes[0].scale, 0.70f), "load-drawn: later sheathe restores the sheathed value");
+	}
+
+	void TestBaselineFromDrawGuards()
+	{
+		// Node missing from the start, appears mid-draw: its own value becomes the baseline.
+		{
+			MockWorld w;
+			w.BuildTree(0, 0.83f);
+			w.trees[0].nodes[0].present = false;
+			w.Step();
+			w.active = true;
+			w.Step();
+			w.trees[0].nodes[0].present = true;
+			w.trees[0].nodes[0].scale = 0.70f;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "draw-baseline: late node is enforced");
+			Check(w.Count(EventKind::BaselineFromDraw, 0, 0) == 1, "draw-baseline: late node captures its value once");
+			const auto* captured = w.Find(EventKind::BaselineFromDraw, 0, 0);
+			Check(captured && Near(captured->a, 0.70f), "draw-baseline: late node carries its pre-correction value");
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 0.70f), "draw-baseline: late node restores its captured value");
+		}
+
+		// First seen value already at target: that value is kept as the baseline when
+		// a later drawn-state animation perturbs the bone.
+		{
+			MockWorld w;
+			w.BuildTree(0, 1.0f);
+			w.active = true;
+			w.Step();
+			Check(w.writes.empty(), "draw-baseline: target value at draw needs no write");
+			Check(w.Count(EventKind::BaselineFromDraw) == 2, "draw-baseline: target value is still captured");
+			w.trees[0].nodes[0].scale = 0.5f;
+			w.trees[0].nodes[1].scale = 0.5f;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "draw-baseline: later perturbation corrected");
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "draw-baseline: sheathe restores the captured 1.0");
+			Check(w.Count(EventKind::RestoreOwned) == 2, "draw-baseline: restore of captured 1.0 logged");
+		}
+
+		// An unusable value (NaN) seen on draw must not become a restore target.
+		{
+			MockWorld w;
+			w.BuildTree(0, std::nanf(""));
+			w.active = true;
+			w.Step();
+			Check(w.Count(EventKind::BaselineFromDraw) == 0, "draw-baseline: NaN is not captured");
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "draw-baseline: NaN is corrected to the target");
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "draw-baseline: nothing to restore without a usable baseline");
+			Check(w.Count(EventKind::NoSheathedBaseline) == 2, "draw-baseline: unusable baseline reported");
+		}
+
+		// An unusable sheathed sample must not overwrite a previously sampled baseline.
+		{
+			MockWorld w;
+			w.BuildTree(0, 0.83f);
+			w.Step();
+			w.trees[0].nodes[0].scale = std::nanf("");
+			w.trees[0].nodes[1].scale = std::nanf("");
+			w.Step();
+			w.trees[0].nodes[0].scale = 0.83f;
+			w.trees[0].nodes[1].scale = 0.83f;
+			w.Step();
+			w.active = true;
+			w.Step();
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 0.83f), "draw-baseline: NaN sheathed sample does not poison the baseline");
+			Check(w.Count(EventKind::NoSheathedBaseline) == 0, "draw-baseline: earlier baseline survives a NaN sample");
+		}
 	}
 
 	void TestRootRebuildMidDraw()
@@ -319,14 +397,17 @@ namespace
 		Check(w.Count(EventKind::RootChanged) == 1, "rebuild: RootChanged logged");
 		Check(w.Count(EventKind::WeaponOutEntered) == 1, "rebuild: entering logged again for the new tree");
 		Check(w.Count(EventKind::NodeChanged) == 0, "rebuild: no spurious NodeChanged");
+		Check(w.Count(EventKind::BaselineFromDraw) == 2, "rebuild: baseline captured from the rebuilt tree's own value");
+		const auto* rebuiltBaseline = w.Find(EventKind::BaselineFromDraw, 0, 1);
+		Check(rebuiltBaseline && Near(rebuiltBaseline->a, 0.90f), "rebuild: captured baseline carries the 0.90 value");
 
 		w.active = false;
 		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "rebuild: old baseline is not applied to the new tree");
-		Check(w.Count(EventKind::NoSheathedBaseline) == 2, "rebuild: new tree has no baseline yet");
-		Check(w.writes.empty(), "rebuild: no restore write without baseline");
+		Check(Near(w.trees[0].nodes[0].scale, 0.90f) && Near(w.trees[0].nodes[1].scale, 0.90f), "rebuild: new tree restores the value it was built with, not the old baseline");
+		Check(w.Count(EventKind::NoSheathedBaseline) == 0, "rebuild: new tree has its own restore baseline");
+		Check(w.writes.size() == 2 && w.Count(EventKind::RestoreOwned) == 2, "rebuild: new tree restores its captured baseline");
 
-		w.Step();	// samples 1.0
+		w.Step();	// samples 0.90
 		w.trees[0].nodes[0].scale = 0.83f;
 		w.trees[0].nodes[1].scale = 0.83f;
 		w.Step();	// samples 0.83
@@ -353,12 +434,14 @@ namespace
 		w.Step();
 		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "node-change: new node enforced");
 		Check(w.Count(EventKind::NodeChanged, 0, 0) == 1, "node-change: NodeChanged logged for the left hand only");
+		Check(w.Count(EventKind::BaselineFromDraw, 0, 0) == 1, "node-change: recreated node's own value becomes its baseline");
 
 		w.active = false;
 		w.Step();
-		Check(Near(w.trees[0].nodes[0].scale, 1.0f), "node-change: new node has no baseline so it stays 1.0");
+		Check(Near(w.trees[0].nodes[0].scale, 0.83f), "node-change: recreated node restores the value it was rebuilt with");
 		Check(Near(w.trees[0].nodes[1].scale, 0.83f), "node-change: untouched right hand restores its old baseline");
-		Check(w.Count(EventKind::NoSheathedBaseline, 0, 0) == 1, "node-change: left hand reports no baseline");
+		Check(w.Count(EventKind::NoSheathedBaseline) == 0, "node-change: recreated node has a restore baseline");
+		Check(w.Count(EventKind::RestoreOwned, 0, 0) == 1, "node-change: recreated node restores normally");
 		Check(w.Count(EventKind::RestoreOwned, 0, 1) == 1, "node-change: right hand restores normally");
 	}
 
@@ -505,7 +588,7 @@ namespace
 		v.active = false;
 		v.Step();
 		Check(Near(v.trees[0].nodes[0].scale, 0.83f), "trees: 3P restores its own baseline");
-		Check(Near(v.trees[1].nodes[0].scale, 1.0f), "trees: recreated 1P tree has no baseline so stays 1.0");
+		Check(Near(v.trees[1].nodes[0].scale, 0.85f), "trees: recreated 1P tree restores the value it was built with");
 	}
 
 	void TestCustomTargetAndTolerance()
@@ -573,6 +656,13 @@ namespace
 		Check(ClampTargetScale(INFINITY) == 1.0f, "logic: infinity falls back to 1.0");
 		Check(ClampTargetScale(100.0f) == kMaxTargetScale, "logic: clamps high");
 		Check(ClampTargetScale(0.001f) == kMinTargetScale, "logic: clamps low");
+
+		Check(IsUsableScale(1.0f), "logic: 1.0 is usable");
+		Check(IsUsableScale(0.0001f), "logic: small positive scale is usable");
+		Check(!IsUsableScale(0.0f), "logic: zero is not usable");
+		Check(!IsUsableScale(-0.5f), "logic: negative is not usable");
+		Check(!IsUsableScale(std::nanf("")), "logic: NaN is not usable");
+		Check(!IsUsableScale(INFINITY), "logic: infinity is not usable");
 	}
 
 	// ---- randomized stress test ----
@@ -710,6 +800,24 @@ namespace
 						m.episodeValid[n] = false;
 						m.episodeWrote[n] = false;
 						m.pendingSheathe[n] = false;
+					}
+				}
+			}
+
+			// No sheathed baseline yet: the core captures the pre-step value of a
+			// present node on its first active frame as the restore baseline.
+			if (w.active) {
+				for (int t = 0; t < Core::kTreeCount; ++t) {
+					if (!w.cfg.treeEnabled[t] || !w.trees[t].present) {
+						continue;
+					}
+					for (int n = 0; n < Core::kNodeCount; ++n) {
+						if (prePresent[t][n] && !mirror[t].baselineValid[n]) {
+							mirror[t].baseline[n] = pre[t][n];
+							mirror[t].baselineValid[n] = true;
+							mirror[t].episodeBaseline[n] = pre[t][n];
+							mirror[t].episodeValid[n] = true;
+						}
 					}
 				}
 			}
@@ -868,6 +976,7 @@ int main()
 	TestRestoreDisabledWithIdleReset();
 	TestThirdValueOnSheatheIsNotOverwritten();
 	TestDrawnAtLoadWithoutSheathedBaseline();
+	TestBaselineFromDrawGuards();
 	TestRootRebuildMidDraw();
 	TestNodeIdentityChangeSameRoot();
 	TestNodeMissingThenReappears();

@@ -25,6 +25,7 @@ namespace HandScaleDrawFix::Core
 		NodeChanged,
 		WeaponOutEntered,
 		NodeMissing,
+		BaselineFromDraw,
 		EpisodeSummary,
 		NoSheathedBaseline,
 		RestoreOwned,
@@ -103,9 +104,9 @@ namespace HandScaleDrawFix::Core
 		struct HandNodeState
 		{
 			const void*	  node{ nullptr };
-			float		  sheathedScale{ 1.0f };	 // last scale seen while the weapon was sheathed
+			float		  baselineScale{ 1.0f };	 // value restored on sheathe
 			float		  lastWritten{ 1.0f };		 // last value this plugin wrote
-			bool		  hasSheathedScale{ false };
+			bool		  hasBaseline{ false };
 			bool		  wrote{ false };			 // we wrote during the current draw episode
 			bool		  warnedMissing{ false };
 			bool		  diagLogged{ false };
@@ -180,6 +181,16 @@ namespace HandScaleDrawFix::Core
 
 				float current = sampleNode.scale;
 
+				if (a_active && !ns.hasBaseline && StateLogic::IsUsableScale(current)) {
+					// No sheathed frame has been sampled for this node yet: the save
+					// was loaded with the weapon out, or the 3D tree / node was
+					// rebuilt while drawn. The first value seen before the plugin
+					// touches the node is the best estimate of its untouched scale.
+					ns.baselineScale = current;
+					ns.hasBaseline = true;
+					Emit(a_events, EventKind::BaselineFromDraw, a_treeIndex, nodeIndex, current);
+				}
+
 				if (a_active && a_cfg.diagnosticOnly && !ns.diagEntryLogged) {
 					ns.diagEntryLogged = true;
 					Emit(a_events, EventKind::DiagEntry, a_treeIndex, nodeIndex, current, a_cfg.targetScale);
@@ -194,12 +205,12 @@ namespace HandScaleDrawFix::Core
 						}
 						if (!a_cfg.restoreOnSheathe) {
 							// leave the written value; the next idle animation decides what stays
-						} else if (!ns.hasSheathedScale) {
+						} else if (!ns.hasBaseline) {
 							Emit(a_events, EventKind::NoSheathedBaseline, a_treeIndex, nodeIndex, current);
 						} else if (StateLogic::CanRestoreOwnedValue(ns.wrote, current, ns.lastWritten, kEpsilon)) {
-							a_writes.push_back(Write{ .node = sampleNode.node, .value = ns.sheathedScale });
-							Emit(a_events, EventKind::RestoreOwned, a_treeIndex, nodeIndex, current, ns.sheathedScale);
-							current = ns.sheathedScale;
+							a_writes.push_back(Write{ .node = sampleNode.node, .value = ns.baselineScale });
+							Emit(a_events, EventKind::RestoreOwned, a_treeIndex, nodeIndex, current, ns.baselineScale);
+							current = ns.baselineScale;
 						} else {
 							Emit(a_events, EventKind::RestoreSkipped, a_treeIndex, nodeIndex, current, ns.lastWritten);
 						}
@@ -211,9 +222,11 @@ namespace HandScaleDrawFix::Core
 					ns.diagLogged = false;
 					ns.diagEntryLogged = false;
 					// Sample every sheathed frame so the next draw restores the value
-					// the game / RaceMenu / MuSkeletonEditor actually uses when sheathed.
-					ns.sheathedScale = current;
-					ns.hasSheathedScale = true;
+					// the game / RaceMenu / other hand-size mods actually use when sheathed.
+					if (StateLogic::IsUsableScale(current)) {
+						ns.baselineScale = current;
+						ns.hasBaseline = true;
+					}
 					continue;
 				}
 

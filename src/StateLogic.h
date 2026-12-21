@@ -15,6 +15,13 @@ namespace HandScaleDrawFix::StateLogic
 		return std::abs(a_lhs - a_rhs) <= a_epsilon;
 	}
 
+	// A baseline must be a real, positive scale. A NaN or non-positive sample
+	// must never become a restore target.
+	inline bool IsUsableScale(float a_value) noexcept
+	{
+		return std::isfinite(a_value) && a_value > 0.0f;
+	}
+
 	inline bool ShouldWriteScale(float a_current, float a_target, float a_epsilon) noexcept
 	{
 		return !NearlyEqual(a_current, a_target, a_epsilon);
