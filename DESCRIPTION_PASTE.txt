@@ -12,7 +12,7 @@ While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] an
 
 "Weapon out" covers the whole draw / drawn / sheathe window: kWantToDraw, kDrawing, kDrawn, kWantToSheathe and kSheathing. The write runs right after PlayerCharacter::Update, so it is the last hand-scale write of the frame. If an animation or another plugin rewrites the hand scale while the weapon is out, the plugin puts it back to 1.0 on the next frame.
 
-Dual-wield magic is exempt: when both hands hold spells (or a two-handed spell is equipped), the plugin leaves the hand scale untouched instead of forcing 1.0, and keeps the last real sheathed value for the next weapon draw. If one hand holds a weapon and the other holds magic, both hands still get 1.0 so they never end up at different sizes.
+Magic-only loadouts are exempt: when both hands hold spells, when one hand holds a spell and the other hand is empty, or when a two-handed spell is equipped, the plugin leaves the hand scale untouched instead of forcing 1.0, and keeps the last real sheathed value for the next weapon draw. If one hand holds a weapon or shield and the other holds magic, both hands still get 1.0 so they never end up at different sizes.
 
 While the weapon is sheathed, the plugin samples the current hand scale every frame. If the weapon is already out when the skeleton first appears (loading a save with the weapon out, or the 3D being rebuilt while drawn), the value seen before the first correction is used as the restore value instead. When you sheathe, that value is restored - but only if the node still holds the value this plugin wrote. If something else wrote a third value in the meantime, the node is left untouched and the log records why.
 
@@ -25,7 +25,7 @@ HandScaleDrawFix.ini sits next to the DLL in Data/SKSE/Plugins. Restart the game
 bEnabled = 1            Master switch. 0 = do nothing.
 bDiagnosticOnly = 0     1 = log only, never write to the skeleton.
 
-Fixed behaviour: the plugin always targets scale 1.0 on both hand bones, on both the third-person and first-person skeletons, restores the original scale on sheathe, and leaves dual-wield magic untouched. Older INI files that still contain fHandScale, bThirdPerson, bFirstPerson or bRestoreOnSheathe keep working; the extra keys are ignored.
+Fixed behaviour: the plugin always targets scale 1.0 on both hand bones, on both the third-person and first-person skeletons, restores the original scale on sheathe, and leaves magic-only loadouts untouched (spells in both hands, a two-handed spell, or one spell with an empty off-hand). Older INI files that still contain fHandScale, bThirdPerson, bFirstPerson or bRestoreOnSheathe keep working; the extra keys are ignored.
 
 A log is written to Documents/My Games/Skyrim Special Edition/SKSE/HandScaleDrawFix.log. It records draw transitions, the values that were corrected, and whether the sheathed value was restored.
 
@@ -70,7 +70,8 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
-1.1.0 - Dual-wield magic (spells in both hands, or a two-handed spell) is left untouched instead of being forced to 1.0. A weapon in one hand plus magic in the other still enforces both hands.
+1.1.1 - A single spell in one hand with the other hand empty is also exempt from the 1.0 enforcement.
+1.1.0 - Magic-only loadouts (spells in both hands, or a two-handed spell) are left untouched instead of being forced to 1.0. A weapon or shield in one hand plus magic in the other still enforces both hands.
 1.0.3 - Version resource metadata (CompanyName, LegalCopyright) and internal cleanup; no behaviour change.
 1.0.2 - Configuration reduced to bEnabled and bDiagnosticOnly; the target scale (1.0), both skeletons and restore-on-sheathe are fixed.
 1.0.1 - Restore the original hand scale even when the weapon is already drawn when the skeleton first appears (save loaded with the weapon out, or the 3D rebuilt while drawn).

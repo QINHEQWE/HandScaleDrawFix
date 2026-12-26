@@ -22,31 +22,35 @@ namespace HandScaleDrawFix
 			return state->GetWeaponState() != RE::WEAPON_STATE::kSheathed;
 		}
 
-		struct HandSpell
+		struct HandEquip
 		{
 			bool isSpell{ false };
 			bool isTwoHanded{ false };
+			bool isEmpty{ false };
 		};
 
-		HandSpell GetHandSpell(RE::PlayerCharacter* a_player, bool a_leftHand)
+		HandEquip GetHandEquip(RE::PlayerCharacter* a_player, bool a_leftHand)
 		{
 			auto* equipped = a_player->GetEquippedObject(a_leftHand);
-			if (!equipped || !equipped->Is(RE::FormType::Spell)) {
+			if (!equipped) {
+				return HandEquip{ .isEmpty = true };
+			}
+			if (!equipped->Is(RE::FormType::Spell)) {
 				return {};
 			}
 			auto* spell = static_cast<RE::SpellItem*>(equipped);
-			return HandSpell{ .isSpell = true, .isTwoHanded = spell->IsTwoHanded() };
+			return HandEquip{ .isSpell = true, .isTwoHanded = spell->IsTwoHanded() };
 		}
 
-		// Dual-wield magic is blacklisted: forcing 1.0 is only needed for weapon
-		// clipping. A weapon in one hand and magic in the other still enforces both
-		// hands so the two hands never end up at different sizes.
+		// Magic-only loadouts are blacklisted: forcing 1.0 is only needed for weapon
+		// clipping. A weapon/shield in one hand and magic in the other still
+		// enforces both hands so the two hands never end up at different sizes.
 		bool IsDualMagicLoadout(RE::PlayerCharacter* a_player)
 		{
-			const auto left = GetHandSpell(a_player, true);
-			const auto right = GetHandSpell(a_player, false);
+			const auto left = GetHandEquip(a_player, true);
+			const auto right = GetHandEquip(a_player, false);
 			const bool spellIsTwoHanded = (left.isSpell && left.isTwoHanded) || (right.isSpell && right.isTwoHanded);
-			return StateLogic::IsDualMagic(left.isSpell, right.isSpell, spellIsTwoHanded);
+			return StateLogic::IsDualMagic(left.isSpell, right.isSpell, left.isEmpty, right.isEmpty, spellIsTwoHanded);
 		}
 
 		void LogEvent(const Core::Event& a_event)

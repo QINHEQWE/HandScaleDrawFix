@@ -682,13 +682,17 @@ namespace
 		Check(!IsUsableScale(std::nanf("")), "logic: NaN is not usable");
 		Check(!IsUsableScale(INFINITY), "logic: infinity is not usable");
 
-		Check(IsDualMagic(true, true, false), "logic: spell in both hands is dual-wield magic");
-		Check(IsDualMagic(true, true, true), "logic: two-handed spells in both hands is dual-wield magic");
-		Check(IsDualMagic(true, false, true), "logic: left two-handed spell is dual-wield magic");
-		Check(IsDualMagic(false, true, true), "logic: right two-handed spell is dual-wield magic");
-		Check(!IsDualMagic(true, false, false), "logic: one-handed spell with other hand free is not dual-wield magic");
-		Check(!IsDualMagic(false, false, false), "logic: no spell is not dual-wield magic");
-		Check(!IsDualMagic(false, false, true), "logic: two-handed flag without a spell is ignored");
+		Check(IsDualMagic(true, true, false, false, false), "logic: spell in both hands is magic-only");
+		Check(IsDualMagic(true, true, false, false, true), "logic: two-handed spells in both hands is magic-only");
+		Check(IsDualMagic(true, false, false, true, true), "logic: left two-handed spell is magic-only");
+		Check(IsDualMagic(false, true, true, false, true), "logic: right two-handed spell is magic-only");
+		Check(IsDualMagic(true, false, false, true, false), "logic: left spell with empty right hand is magic-only");
+		Check(IsDualMagic(false, true, true, false, false), "logic: right spell with empty left hand is magic-only");
+		Check(!IsDualMagic(true, false, false, false, false), "logic: spell + non-spell item still enforces both hands");
+		Check(!IsDualMagic(false, true, false, false, false), "logic: non-spell item + spell still enforces both hands");
+		Check(!IsDualMagic(false, false, false, false, false), "logic: no spell is not magic-only");
+		Check(!IsDualMagic(false, false, true, true, false), "logic: empty hands are not magic-only");
+		Check(!IsDualMagic(false, false, false, false, true), "logic: two-handed flag without a spell is ignored");
 	}
 
 	// ---- randomized stress test ----

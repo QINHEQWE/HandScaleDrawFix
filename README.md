@@ -17,12 +17,13 @@ Menu Framework dependency.
 - Every weapon state except `kSheathed` counts as "weapon out": `kWantToDraw`,
   `kDrawing`, `kDrawn`, `kWantToSheathe`, `kSheathing`. The correction therefore
   covers the draw animation, the drawn stance, and the sheathe animation.
-- Dual-wield magic is blacklisted: when both hands hold spells (or a two-handed
-  spell is equipped), enforcement pauses and the hand scale is left untouched.
-  Those frames are not sheathed frames, so the stored restore baseline stays
-  frozen instead of picking up magic-animation values. A weapon in one hand
-  plus magic in the other hand still enforces both hands to `1.0`, keeping the
-  two hands symmetric.
+- Magic-only loadouts are blacklisted: both hands hold spells, one hand holds a
+  spell while the other hand is empty, or a two-handed spell is equipped -
+  enforcement pauses and the hand scale is left untouched. Those frames are not
+  sheathed frames, so the stored restore baseline stays frozen instead of
+  picking up magic-animation values. A weapon or shield in one hand plus magic
+  in the other hand still enforces both hands to `1.0`, keeping the two hands
+  symmetric.
 - Handles the third-person and first-person 3D trees independently; their state
   is tracked separately through `Get3D(true/false)`.
 - Re-resolves nodes every frame (no cross-frame node pointer cache). A change of
@@ -42,7 +43,7 @@ Menu Framework dependency.
 
 ## Requirements and compatibility
 
-- SKSE64 2.0.0+. The 1.1.0 build uses the same plugin entry, hook, and runtime
+- SKSE64 2.0.0+. The 1.1.1 build uses the same plugin entry, hook, and runtime
   dependencies as 1.0.3, which was verified at the main menu (SKSE loads the
   plugin, `dispatch message (8)` / kDataLoaded is reached, and the plugin logs
   `hooked PlayerCharacter::Update vfunc 0xAD`) on three runtimes:
@@ -55,8 +56,9 @@ Menu Framework dependency.
   1.0.2 (8 draw/sheathe cycles, 32 corrections, 32 restores, including loading
   a save with the weapon already drawn and restoring the value seen on draw).
   1.0.3 differs from 1.0.2 only in version-resource metadata and internal
-  cleanup. 1.1.0 adds the dual-wield magic exception, covered by the host-side
-  state-machine tests.
+  cleanup. 1.1.0 added the magic-only exception and 1.1.1 also exempts a single
+  spell with an empty off-hand; both are covered by the host-side state-machine
+  tests.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).
@@ -87,9 +89,10 @@ INI changes also require a restart).
 
 Fixed behaviour: target scale 1.0, both the third-person and first-person
 skeletons are processed, the original hand scale is restored on sheathe, and
-dual-wield magic is always left untouched. Older INI files that still contain
-the removed keys (`fHandScale`, `bThirdPerson`, `bFirstPerson`,
-`bRestoreOnSheathe`) keep working; the extra keys are ignored.
+magic-only loadouts (including a single spell with an empty off-hand) are
+always left untouched. Older INI files that still contain the removed keys
+(`fHandScale`, `bThirdPerson`, `bFirstPerson`, `bRestoreOnSheathe`) keep
+working; the extra keys are ignored.
 
 ## Log
 
@@ -100,11 +103,11 @@ Common lines:
 
 | Line | Meaning |
 | --- | --- |
-| `HandScaleDrawFix 1.1.0 loaded` | Plugin loaded |
+| `HandScaleDrawFix 1.1.1 loaded` | Plugin loaded |
 | `config: ... enabled=true diag=false` | Parsed INI values |
 | `hooked PlayerCharacter::Update vfunc 0xAD` | Hook installed |
 | `weapon out (3P tree): enforcing hand scale 1.000` | Draw state detected; started managing that tree |
-| `dual-wield magic readied (3P tree): hand scale left untouched` | Both hands hold spells (or a two-handed spell); enforcement paused and the baseline kept frozen |
+| `dual-wield magic readied (3P tree): hand scale left untouched` | Magic-only loadout (both hands spells, a two-handed spell, or one spell with an empty off-hand); enforcement paused and the baseline kept frozen |
 | `... no sheathed sample yet; using hand scale 0.8300 seen on draw as the restore value` | No sheathed frame was sampled for this node yet (save loaded while drawn, or the 3D tree / node rebuilt while drawn); the value seen before the first correction becomes the restore baseline |
 | `NPC R Hand [RHnd] (3P): hand scale 0.8300 -> 1.0000 while weapon is out` | First actual correction (logged once per node per draw episode; 0.8300 is a measured example, while the XPMSSE female skeleton file commonly stores 0.852) |
 | `NPC R Hand [RHnd] (3P): corrected hand scale 47 time(s) while the weapon was out` | Summary logged on sheathe; a count > 1 means an animation or another plugin rewrote the value while drawn and this plugin overrode it every frame |
@@ -124,12 +127,12 @@ decision helpers; `Main.cpp` only samples nodes, applies the writes returned by
 Core, and formats log events. `tests/StateLogicTests.cpp` covers 15 scenarios
 (basic draw/sheathe, third value on sheathe, draw-at-load and
 rebuild-while-drawn baseline capture, missing nodes, unusable (NaN) baseline
-guards, warning de-duplication, diagnostic mode, independent 1P/3P trees,
-tolerance, dual-wield magic suppression and baseline freeze, etc.) plus a
+guard, warning de-duplication, diagnostic mode, independent 1P/3P trees,
+tolerance, magic-only suppression and baseline freeze, etc.) plus a
 randomized fault-injection stress test: 2 configs x 20,000 frames each with
-random draw/sheathe, dual-wield magic suppression, skeleton rebuilds, missing
+random draw/sheathe, magic-only suppression, skeleton rebuilds, missing
 nodes, per-frame animation rewrites, external values, and diagnostic mode -
-about 277,865 assertions in total. Both Debug and Release configurations pass.
+about 277,869 assertions in total. Both Debug and Release configurations pass.
 
 ## Build
 
