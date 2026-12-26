@@ -52,6 +52,7 @@ namespace
 		Core::Reconciler rec{};
 		Core::FrameConfig cfg{};
 		bool			  active{ false };
+		bool			  suppressed{ false };
 		MockTree		  trees[2]{};
 		std::vector<Core::Write> writes{};
 		std::vector<Core::Event> events{};
@@ -98,6 +99,7 @@ namespace
 		{
 			Core::FrameSample sample{};
 			sample.active = active;
+			sample.suppressed = suppressed;
 			for (int t = 0; t < Core::kTreeCount; ++t) {
 				if (!trees[t].present) {
 					continue;
@@ -559,6 +561,105 @@ namespace
 		Check(u.Count(EventKind::RestoreOwned) == 2, "target==baseline: restore of 1.0 logged");
 	}
 
+	void TestDualMagicPausesEnforcementAndFreezesBaseline()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.83f);
+		w.BuildTree(1, 0.83f);
+		w.Step();
+
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[1].nodes[0].scale, 1.0f), "dual-magic: weapon draw enforces 1.0 on both trees");
+		Check(w.Count(EventKind::WeaponOutEntered) == 2, "dual-magic: WeaponOutEntered per tree");
+
+		// Loadout changes to dual-wield magic while drawn: enforcement pauses and
+		// the previously written 1.0 is restored back to the sheathed baseline.
+		w.active = false;
+		w.suppressed = true;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 0.83f) && Near(w.trees[0].nodes[1].scale, 0.83f), "dual-magic: 3P restores baseline on entering magic");
+		Check(Near(w.trees[1].nodes[0].scale, 0.83f) && Near(w.trees[1].nodes[1].scale, 0.83f), "dual-magic: 1P restores baseline on entering magic");
+		Check(w.Count(EventKind::RestoreOwned) == 4, "dual-magic: restore logged per tree/node");
+		Check(w.Count(EventKind::DualMagicSuppressed) == 2, "dual-magic: suppression logged once per tree");
+		Check(w.Count(EventKind::WeaponOutEntered) == 0, "dual-magic: no weapon-out entry while suppressed");
+
+		// Hand scale written by magic animations must be left untouched and must not
+		// replace the real sheathed baseline.
+		for (int i = 0; i < 4; ++i) {
+			w.trees[0].nodes[0].scale = 0.50f;
+			w.trees[0].nodes[1].scale = 0.50f;
+			w.trees[1].nodes[0].scale = 0.50f;
+			w.trees[1].nodes[1].scale = 0.50f;
+			w.Step();
+			Check(w.writes.empty(), "dual-magic: suppressed frame never writes");
+			Check(Near(w.trees[0].nodes[0].scale, 0.50f) && Near(w.trees[1].nodes[0].scale, 0.50f), "dual-magic: suppressed frame leaves hand scale untouched");
+			Check(w.Count(EventKind::DualMagicSuppressed) == 0, "dual-magic: suppression not re-logged while suppressed");
+		}
+
+		// Switching from dual-wield magic to a weapon without sheathing resumes
+		// enforcement at 1.0 and still restores the original 0.83 on sheathe.
+		w.active = true;
+		w.suppressed = false;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[1].nodes[0].scale, 1.0f), "dual-magic: weapon resumes enforcement");
+		Check(w.Count(EventKind::WeaponOutEntered) == 2, "dual-magic: weapon-out entry logged again after magic");
+
+		w.active = false;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 0.83f) && Near(w.trees[1].nodes[0].scale, 0.83f), "dual-magic: sheathe restores original 0.83, not magic-frame values");
+		Check(w.Count(EventKind::NoSheathedBaseline) == 0, "dual-magic: baseline stayed valid across suppression");
+	}
+
+	void TestDualMagicWithoutBaseline()
+	{
+		// Loaded/rebuilt straight into dual-wield magic: no baseline exists yet and
+		// suppression frames must not be captured as one.
+		{
+			MockWorld w;
+			w.BuildTree(0, 0.83f);
+			w.suppressed = true;
+			w.Step();
+			Check(w.Count(EventKind::DualMagicSuppressed) == 1, "dual-magic-nobase: suppression logged");
+			for (int i = 0; i < 2; ++i) {
+				w.Step();
+				Check(w.writes.empty(), "dual-magic-nobase: suppressed idle never writes");
+				Check(w.Count(EventKind::BaselineFromDraw) == 0, "dual-magic-nobase: suppressed frame is not a draw baseline");
+			}
+			Check(w.Count(EventKind::DualMagicSuppressed) == 0, "dual-magic-nobase: suppression not re-logged");
+
+			w.trees[0].nodes[0].scale = 0.83f;
+			w.trees[0].nodes[1].scale = 0.83f;
+			w.active = true;
+			w.suppressed = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 1.0f), "dual-magic-nobase: weapon after magic enforces 1.0");
+			Check(w.Count(EventKind::BaselineFromDraw) == 2, "dual-magic-nobase: first weapon draw captures the baseline");
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 0.83f), "dual-magic-nobase: sheathe restores the captured baseline");
+		}
+
+		// Same start, but the player lowers the hands: normal sheathed sampling takes over.
+		{
+			MockWorld w;
+			w.BuildTree(0, 0.83f);
+			w.suppressed = true;
+			w.Step();
+			w.suppressed = false;
+			w.Step();
+			w.trees[0].nodes[0].scale = 0.70f;
+			w.trees[0].nodes[1].scale = 0.70f;
+			w.Step();
+			w.active = true;
+			w.Step();
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].nodes[0].scale, 0.70f), "dual-magic-nobase: sheathed sampling works after lowering hands");
+			Check(w.Count(EventKind::NoSheathedBaseline) == 0, "dual-magic-nobase: no missing-baseline event after real sheathed frames");
+		}
+	}
+
 	void TestStateLogicPure()
 	{
 		using namespace HandScaleDrawFix::StateLogic;
@@ -580,6 +681,14 @@ namespace
 		Check(!IsUsableScale(-0.5f), "logic: negative is not usable");
 		Check(!IsUsableScale(std::nanf("")), "logic: NaN is not usable");
 		Check(!IsUsableScale(INFINITY), "logic: infinity is not usable");
+
+		Check(IsDualMagic(true, true, false), "logic: spell in both hands is dual-wield magic");
+		Check(IsDualMagic(true, true, true), "logic: two-handed spells in both hands is dual-wield magic");
+		Check(IsDualMagic(true, false, true), "logic: left two-handed spell is dual-wield magic");
+		Check(IsDualMagic(false, true, true), "logic: right two-handed spell is dual-wield magic");
+		Check(!IsDualMagic(true, false, false), "logic: one-handed spell with other hand free is not dual-wield magic");
+		Check(!IsDualMagic(false, false, false), "logic: no spell is not dual-wield magic");
+		Check(!IsDualMagic(false, false, true), "logic: two-handed flag without a spell is ignored");
 	}
 
 	// ---- randomized stress test ----
@@ -603,22 +712,33 @@ namespace
 			const void* node[2]{};
 			bool		baselineValid[2]{};
 			float		baseline[2]{};
-			bool		episodeValid[2]{};
-			bool		episodeWrote[2]{};
-			float		episodeBaseline[2]{};
-			bool		pendingSheathe[2]{};
+			// "We wrote and have not restored yet"; survives across active and
+			// suppressed frames while the node is missing, like the core state.
+			bool		wrote[2]{};
 		} mirror[2]{};
-
-		bool prevActive = false;
 
 		for (int frame = 0; frame < a_frames; ++frame) {
 			// --- random world mutations ---
 			if (w.active) {
 				if (chance(0.015)) {
 					w.active = false;
+				} else if (chance(0.02)) {
+					// Swap the weapon loadout for dual-wield magic without sheathing.
+					w.active = false;
+					w.suppressed = true;
+				}
+			} else if (w.suppressed) {
+				if (chance(0.03)) {
+					w.suppressed = false;
+				} else if (chance(0.02)) {
+					// Swap dual-wield magic back to a weapon without sheathing.
+					w.suppressed = false;
+					w.active = true;
 				}
 			} else if (chance(0.03)) {
 				w.active = true;
+			} else if (chance(0.01)) {
+				w.suppressed = true;
 			}
 
 			if (w.trees[0].present && chance(0.002)) {
@@ -665,6 +785,18 @@ namespace
 						}
 					}
 				}
+			} else if (w.suppressed) {
+				// Magic animations may rewrite the hand bones; all of them must be left alone.
+				for (int t = 0; t < Core::kTreeCount; ++t) {
+					if (!w.trees[t].present) {
+						continue;
+					}
+					for (int n = 0; n < Core::kNodeCount; ++n) {
+						if (w.trees[t].nodes[n].present && chance(0.25)) {
+							w.trees[t].nodes[n].scale = noiseValues[rng() % std::size(noiseValues)];
+						}
+					}
+				}
 			} else {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
 					if (!w.trees[t].present) {
@@ -706,12 +838,10 @@ namespace
 				for (int n = 0; n < Core::kNodeCount; ++n) {
 					const void* ptr = w.trees[t].nodes[n].present ? w.trees[t].nodes[n].ptr : nullptr;
 					if (ptr && m.node[n] != ptr) {
-						// New node identity: old baseline, ownership and episode bookkeeping are invalid.
+						// New node identity: old baseline and pending ownership are invalid.
 						m.node[n] = ptr;
 						m.baselineValid[n] = false;
-						m.episodeValid[n] = false;
-						m.episodeWrote[n] = false;
-						m.pendingSheathe[n] = false;
+						m.wrote[n] = false;
 					}
 				}
 			}
@@ -727,31 +857,7 @@ namespace
 						if (prePresent[t][n] && !mirror[t].baselineValid[n]) {
 							mirror[t].baseline[n] = pre[t][n];
 							mirror[t].baselineValid[n] = true;
-							mirror[t].episodeBaseline[n] = pre[t][n];
-							mirror[t].episodeValid[n] = true;
 						}
-					}
-				}
-			}
-
-			// Active episode entry: freeze the baseline captured while sheathed.
-			const bool entered = w.active && !prevActive;
-			const bool left = !w.active && prevActive;
-			if (entered) {
-				for (int t = 0; t < Core::kTreeCount; ++t) {
-					for (int n = 0; n < Core::kNodeCount; ++n) {
-						mirror[t].episodeValid[n] = mirror[t].baselineValid[n];
-						mirror[t].episodeWrote[n] = false;
-						mirror[t].episodeBaseline[n] = mirror[t].baseline[n];
-						mirror[t].pendingSheathe[n] = false;
-					}
-				}
-			}
-			if (left) {
-				for (int t = 0; t < Core::kTreeCount; ++t) {
-					for (int n = 0; n < Core::kNodeCount; ++n) {
-						mirror[t].pendingSheathe[n] = mirror[t].episodeValid[n] && mirror[t].episodeWrote[n] &&
-							!w.cfg.diagnosticOnly;
 					}
 				}
 			}
@@ -783,19 +889,19 @@ namespace
 						if (w.active) {
 							Check(Near(post, Core::kTargetScale), "fuzz: active frame ends at target");
 							if (!Near(pre[t][n], Core::kTargetScale)) {
-								mirror[t].episodeWrote[n] = true;
+								mirror[t].wrote[n] = true;
 							}
-						} else {
-							if (mirror[t].pendingSheathe[n]) {
-								if (Near(pre[t][n], Core::kTargetScale)) {
-									Check(Near(post, mirror[t].episodeBaseline[n]), "fuzz: pending restore writes the frozen baseline");
-								} else {
-									Check(Near(post, pre[t][n]), "fuzz: owned restore skipped when node holds external value");
-								}
-								mirror[t].pendingSheathe[n] = false;
+						} else if (mirror[t].wrote[n]) {
+							if (!mirror[t].baselineValid[n]) {
+								Check(Near(post, pre[t][n]), "fuzz: no baseline leaves the value untouched");
+							} else if (Near(pre[t][n], Core::kTargetScale)) {
+								Check(Near(post, mirror[t].baseline[n]), "fuzz: owned restore writes the sheathed baseline");
 							} else {
-								Check(Near(post, pre[t][n]), "fuzz: inactive frame leaves the value unless a restore was pending");
+								Check(Near(post, pre[t][n]), "fuzz: owned restore skipped when node holds external value");
 							}
+							mirror[t].wrote[n] = false;
+						} else {
+							Check(Near(post, pre[t][n]), "fuzz: inactive frame leaves the value unless a restore was pending");
 						}
 					}
 				}
@@ -811,12 +917,19 @@ namespace
 				}
 			}
 			Check(handWriteEvents <= 4, "fuzz: at most one HandWrite per tree/node per frame");
+			int suppressedEvents = 0;
+			for (const auto& e : w.events) {
+				if (e.kind == EventKind::DualMagicSuppressed) {
+					++suppressedEvents;
+				}
+			}
+			Check(suppressedEvents <= 2, "fuzz: at most one suppression event per tree per frame");
 			if (w.cfg.diagnosticOnly) {
 				Check(handWriteEvents == 0, "fuzz: no HandWrite in diagnostic mode");
 			}
 
 			// --- update baseline mirror from post-step values while sheathed ---
-			if (!w.active) {
+			if (!w.active && !w.suppressed) {
 				for (int t = 0; t < Core::kTreeCount; ++t) {
 					if (!w.trees[t].present) {
 						continue;
@@ -829,8 +942,6 @@ namespace
 					}
 				}
 			}
-
-			prevActive = w.active;
 		}
 	}
 
@@ -860,6 +971,8 @@ int main()
 	TestDiagnosticNodeAppearsMidDraw();
 	TestTreesIndependent();
 	TestToleranceAndTargetBaseline();
+	TestDualMagicPausesEnforcementAndFreezesBaseline();
+	TestDualMagicWithoutBaseline();
 	RunAllFuzz();
 
 	if (g_failures != 0) {

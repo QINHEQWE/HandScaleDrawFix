@@ -29,4 +29,15 @@ namespace HandScaleDrawFix::StateLogic
 	{
 		return a_wrote && NearlyEqual(a_current, a_lastWritten, a_epsilon);
 	}
+
+	// Dual-wield magic blacklist: both hands hold spells, or a two-handed
+	// (master-level) spell occupies the hands. A hybrid weapon + magic loadout is
+	// deliberately not excluded, so both hands stay symmetric at the target scale.
+	inline bool IsDualMagic(bool a_leftIsSpell, bool a_rightIsSpell, bool a_spellIsTwoHanded) noexcept
+	{
+		if (a_leftIsSpell && a_rightIsSpell) {
+			return true;
+		}
+		return (a_leftIsSpell || a_rightIsSpell) && a_spellIsTwoHanded;
+	}
 }

@@ -33,7 +33,8 @@ namespace HandScaleDrawFix::Core
 		RestoreSkipped,
 		DiagEntry,
 		DiagMismatch,
-		HandWrite
+		HandWrite,
+		DualMagicSuppressed
 	};
 
 	struct Event
@@ -67,7 +68,11 @@ namespace HandScaleDrawFix::Core
 
 	struct FrameSample
 	{
+		// Enforce mode: a weapon is out and the loadout is not dual-wield magic.
 		bool	   active{ false };
+		// Dual-wield magic while the weapon state is drawn: pause enforcement and
+		// keep the sheathed baseline frozen (magic frames are not sheathed frames).
+		bool	   suppressed{ false };
 		TreeSample trees[kTreeCount];
 	};
 
@@ -91,7 +96,7 @@ namespace HandScaleDrawFix::Core
 			std::vector<Write>& a_writes, std::vector<Event>& a_events)
 		{
 			for (int treeIndex = 0; treeIndex < kTreeCount; ++treeIndex) {
-				StepTree(treeIndex, a_cfg, a_sample.active, a_sample.trees[treeIndex], a_writes, a_events);
+				StepTree(treeIndex, a_cfg, a_sample.active, a_sample.suppressed, a_sample.trees[treeIndex], a_writes, a_events);
 			}
 		}
 
@@ -114,6 +119,7 @@ namespace HandScaleDrawFix::Core
 		{
 			const void* root{ nullptr };
 			bool		wasActive{ false };
+			bool		wasSuppressed{ false };
 			HandNodeState nodes[kNodeCount];
 		};
 
@@ -123,7 +129,7 @@ namespace HandScaleDrawFix::Core
 			a_events.push_back(Event{ .kind = a_kind, .tree = a_tree, .node = a_node, .a = a_a, .b = a_b, .count = a_count });
 		}
 
-		void StepTree(int a_treeIndex, const FrameConfig& a_cfg, bool a_active, const TreeSample& a_sample,
+		void StepTree(int a_treeIndex, const FrameConfig& a_cfg, bool a_active, bool a_suppressed, const TreeSample& a_sample,
 			std::vector<Write>& a_writes, std::vector<Event>& a_events)
 		{
 			auto& tree = trees_[a_treeIndex];
@@ -145,9 +151,14 @@ namespace HandScaleDrawFix::Core
 			}
 
 			const bool entering = a_active && !tree.wasActive;
+			const bool suppressedEntering = a_suppressed && !tree.wasSuppressed;
 			tree.wasActive = a_active;
+			tree.wasSuppressed = a_suppressed;
 			if (entering) {
 				Emit(a_events, EventKind::WeaponOutEntered, a_treeIndex, 0, kTargetScale);
+			}
+			if (suppressedEntering) {
+				Emit(a_events, EventKind::DualMagicSuppressed, a_treeIndex);
 			}
 
 			for (int nodeIndex = 0; nodeIndex < kNodeCount; ++nodeIndex) {
@@ -216,7 +227,8 @@ namespace HandScaleDrawFix::Core
 					ns.diagEntryLogged = false;
 					// Sample every sheathed frame so the next draw restores the value
 					// the game / RaceMenu / other hand-size mods actually use when sheathed.
-					if (StateLogic::IsUsableScale(current)) {
+					// Dual-wield magic frames are not sheathed: keep the last real sheathed baseline.
+					if (!a_suppressed && StateLogic::IsUsableScale(current)) {
 						ns.baselineScale = current;
 						ns.hasBaseline = true;
 					}

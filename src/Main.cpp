@@ -22,6 +22,33 @@ namespace HandScaleDrawFix
 			return state->GetWeaponState() != RE::WEAPON_STATE::kSheathed;
 		}
 
+		struct HandSpell
+		{
+			bool isSpell{ false };
+			bool isTwoHanded{ false };
+		};
+
+		HandSpell GetHandSpell(RE::PlayerCharacter* a_player, bool a_leftHand)
+		{
+			auto* equipped = a_player->GetEquippedObject(a_leftHand);
+			if (!equipped || !equipped->Is(RE::FormType::Spell)) {
+				return {};
+			}
+			auto* spell = static_cast<RE::SpellItem*>(equipped);
+			return HandSpell{ .isSpell = true, .isTwoHanded = spell->IsTwoHanded() };
+		}
+
+		// Dual-wield magic is blacklisted: forcing 1.0 is only needed for weapon
+		// clipping. A weapon in one hand and magic in the other still enforces both
+		// hands so the two hands never end up at different sizes.
+		bool IsDualMagicLoadout(RE::PlayerCharacter* a_player)
+		{
+			const auto left = GetHandSpell(a_player, true);
+			const auto right = GetHandSpell(a_player, false);
+			const bool spellIsTwoHanded = (left.isSpell && left.isTwoHanded) || (right.isSpell && right.isTwoHanded);
+			return StateLogic::IsDualMagic(left.isSpell, right.isSpell, spellIsTwoHanded);
+		}
+
 		void LogEvent(const Core::Event& a_event)
 		{
 			const char* tree = Core::kTreeNames[a_event.tree];
@@ -64,6 +91,9 @@ namespace HandScaleDrawFix
 			case Core::EventKind::HandWrite:
 				SKSE::log::info("{} ({}): hand scale {:.4f} -> {:.4f} while weapon is out", node, tree, a_event.a, a_event.b);
 				break;
+			case Core::EventKind::DualMagicSuppressed:
+				SKSE::log::info("dual-wield magic readied ({} tree): hand scale left untouched", tree);
+				break;
 			}
 		}
 
@@ -74,8 +104,12 @@ namespace HandScaleDrawFix
 			Core::FrameConfig frameConfig{};
 			frameConfig.diagnosticOnly = cfg.diagnosticOnly.load();
 
+			const bool weaponOut = IsWeaponOut(a_player);
+			const bool dualMagic = weaponOut && IsDualMagicLoadout(a_player);
+
 			Core::FrameSample sample{};
-			sample.active = IsWeaponOut(a_player);
+			sample.active = weaponOut && !dualMagic;
+			sample.suppressed = dualMagic;
 			for (int t = 0; t < Core::kTreeCount; ++t) {
 				auto* root = a_player->Get3D(t == Core::kFirstPerson);
 				if (!root) {
