@@ -23,6 +23,24 @@ namespace HandScaleDrawFix::StateLogic
 		return !NearlyEqual(a_current, a_target, a_epsilon);
 	}
 
+	// XPMSSE's Proper Weapon Scale script counter-scales the attach nodes under the
+	// hand bones (WEAPON / PreWEAPON / SHIELD / PreSHIELD) by 1/hand-scale so a
+	// drawn item keeps its vanilla 1.0 size while the hand bone is smaller. Once
+	// this plugin forces the hand bone to 1.0, that counter-scale doubles the item
+	// up. Undo it by multiplying the attach node back by the sheathed hand
+	// baseline. A node that already sits at ~1.0 is not counter-scaled (PWS absent,
+	// or the non-compensated sibling node) and must be left untouched.
+	inline float NeutralizeCounterScale(float a_attachScale, float a_handBaseline, float a_epsilon) noexcept
+	{
+		if (!IsUsableScale(a_attachScale) || !IsUsableScale(a_handBaseline)) {
+			return a_attachScale;
+		}
+		if (NearlyEqual(a_attachScale, 1.0f, a_epsilon)) {
+			return a_attachScale;
+		}
+		return a_attachScale * a_handBaseline;
+	}
+
 	// Only undo a value that is still the one we wrote. If an animation or
 	// another plugin replaced it with a third value, leave that value alone.
 	inline bool CanRestoreOwnedValue(bool a_wrote, float a_current, float a_lastWritten, float a_epsilon) noexcept

@@ -8,7 +8,7 @@ Vanilla Skyrim gives female characters slightly smaller hand bones than male cha
 
 WHAT THIS DOES
 
-While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] and NPC R Hand [RHnd] on both the third-person and first-person skeletons.
+While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] and NPC R Hand [RHnd] on both the third-person and first-person skeletons. It also cancels XPMSSE's Proper Weapon Scale counter-scaling on the hand attach nodes (WEAPON / PreWEAPON / SHIELD / PreSHIELD): PWS keeps drawn items at standard size by setting those nodes to 1/hand-scale, which would otherwise double-scale every weapon, shield, bow and arrow once the hand is forced to 1.0. The attach nodes are restored to their raw PWS value when the weapon is sheathed, so repeated draw/sheathe cycles never accumulate scaling. Attach nodes that are already at 1.0 are left untouched, so setups without PWS keep the same behaviour as before.
 
 "Weapon out" covers the whole draw / drawn / sheathe window: kWantToDraw, kDrawing, kDrawn, kWantToSheathe and kSheathing. The write runs right after PlayerCharacter::Update, so it is the last hand-scale write of the frame. If an animation or another plugin rewrites the hand scale while the weapon is out, the plugin puts it back to 1.0 on the next frame.
 
@@ -41,7 +41,7 @@ Tested on Skyrim SE/AE 1.6.1170. 1.5.97 and 1.7.104 are theoretically supported 
 LIMITS
 
 - Player only. NPCs and followers are not touched.
-- Only the NPC L/R Hand bone local scale is written. CME hand factors, finger bones, weapon nodes, position and rotation are untouched (finger bones and CME hand children inherit the hand bone scale).
+- Only the NPC L/R Hand bone local scale and the four hand attach nodes (WEAPON / PreWEAPON / SHIELD / PreSHIELD) are written. CME hand factors, finger bones, position and rotation are untouched (finger bones and CME hand children inherit the hand bone scale).
 
 INSTALLATION
 
@@ -70,6 +70,8 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
+1.2.1 - Restores the hand attach nodes to their raw PWS value on sheathe, fixing cumulative shrinking across repeated draw/sheathe cycles.
+1.2.0 - Cancels XPMSSE Proper Weapon Scale's 1/hand counter-scaling on the hand attach nodes while enforcement is active, fixing weapons/shields/bows being double-scaled (e.g. 1.333x at 0.75 hand scale) when a weapon is drawn.
 1.1.1 - A single spell in one hand with the other hand empty is also exempt from the 1.0 enforcement.
 1.1.0 - Magic-only loadouts (spells in both hands, or a two-handed spell) are left untouched instead of being forced to 1.0. A weapon or shield in one hand plus magic in the other still enforces both hands.
 1.0.3 - Version resource metadata (CompanyName, LegalCopyright) and internal cleanup; no behaviour change.

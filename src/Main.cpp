@@ -98,6 +98,18 @@ namespace HandScaleDrawFix
 			case Core::EventKind::DualMagicSuppressed:
 				SKSE::log::info("dual-wield magic readied ({} tree): hand scale left untouched", tree);
 				break;
+			case Core::EventKind::AttachNormalize:
+				SKSE::log::info("attach node {} ({}): counter-scale {:.4f} -> {:.4f}", Core::kAttachNames[a_event.node], tree, a_event.a, a_event.b);
+				break;
+			case Core::EventKind::AttachRestoreOwned:
+				SKSE::log::info("attach node {} ({}): restored counter-scale {:.4f} -> {:.4f}", Core::kAttachNames[a_event.node], tree, a_event.a, a_event.b);
+				break;
+			case Core::EventKind::AttachDiagMismatch:
+				SKSE::log::info("[DIAG] attach node {} ({}): counter-scale {:.4f} would be reset to {:.4f}", Core::kAttachNames[a_event.node], tree, a_event.a, a_event.b);
+				break;
+			case Core::EventKind::AttachNodesMissing:
+				SKSE::log::warn("{} tree: WEAPON/PreWEAPON/SHIELD/PreSHIELD nodes not found; weapon counter-scale normalization skipped", tree);
+				break;
 			}
 		}
 
@@ -124,6 +136,12 @@ namespace HandScaleDrawFix
 					auto* node = root->GetObjectByName(RE::BSFixedString(Core::kNodeNames[n]));
 					if (node) {
 						sample.trees[t].nodes[n] = Core::NodeSample{ .node = node, .scale = node->local.scale };
+					}
+				}
+				for (int n = 0; n < Core::kAttachCount; ++n) {
+					auto* node = root->GetObjectByName(RE::BSFixedString(Core::kAttachNames[n]));
+					if (node) {
+						sample.trees[t].attach[n] = Core::NodeSample{ .node = node, .scale = node->local.scale };
 					}
 				}
 			}

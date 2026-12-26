@@ -44,6 +44,7 @@ namespace
 		const void* root{ nullptr };
 		bool		present{ false };
 		MockNode	nodes[2];
+		MockNode	attach[Core::kAttachCount];
 	};
 
 	class MockWorld
@@ -72,6 +73,11 @@ namespace
 				n.present = true;
 				n.scale = a_scale;
 			}
+			for (auto& a : t.attach) {
+				a.ptr = NewId();
+				a.present = true;
+				a.scale = 1.0f;
+			}
 			return t;
 		}
 
@@ -91,6 +97,11 @@ namespace
 						return &n;
 					}
 				}
+				for (auto& a : t.attach) {
+					if (a.present && a.ptr == a_ptr) {
+						return &a;
+					}
+				}
 			}
 			return nullptr;
 		}
@@ -108,6 +119,11 @@ namespace
 				for (int n = 0; n < Core::kNodeCount; ++n) {
 					if (trees[t].nodes[n].present) {
 						sample.trees[t].nodes[n] = Core::NodeSample{ .node = trees[t].nodes[n].ptr, .scale = trees[t].nodes[n].scale };
+					}
+				}
+				for (int n = 0; n < Core::kAttachCount; ++n) {
+					if (trees[t].attach[n].present && trees[t].attach[n].ptr) {
+						sample.trees[t].attach[n] = Core::NodeSample{ .node = trees[t].attach[n].ptr, .scale = trees[t].attach[n].scale };
 					}
 				}
 			}
@@ -693,6 +709,127 @@ namespace
 		Check(!IsDualMagic(false, false, false, false, false), "logic: no spell is not magic-only");
 		Check(!IsDualMagic(false, false, true, true, false), "logic: empty hands are not magic-only");
 		Check(!IsDualMagic(false, false, false, false, true), "logic: two-handed flag without a spell is ignored");
+
+		Check(Near(NeutralizeCounterScale(1.0f / 0.75f, 0.75f, eps), 1.0f), "logic: PWS 1/hand counter-scale is cancelled by the hand baseline");
+		Check(Near(NeutralizeCounterScale(1.0f / 0.85f, 0.85f, eps), 1.0f), "logic: counter-scale at another baseline cancels");
+		Check(Near(NeutralizeCounterScale(1.0f, 0.75f, eps), 1.0f), "logic: a node at 1.0 is not counter-scaled and stays untouched");
+		Check(Near(NeutralizeCounterScale(1.6f, 0.75f, eps), 1.2f), "logic: RaceMenu weapon scale survives the cancellation");
+		Check(Near(NeutralizeCounterScale(1.333f, 1.0f, eps), 1.333f), "logic: baseline 1.0 leaves compensated node as-is");
+		Check(Near(NeutralizeCounterScale(1.333f, 0.0f, eps), 1.333f), "logic: invalid baseline returns raw");
+		Check(Near(NeutralizeCounterScale(0.0f, 0.75f, eps), 0.0f), "logic: invalid raw returns raw");
+	}
+
+	void TestAttachCounterScaleNeutralized()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		w.trees[0].attach[0].scale = 1.0f / 0.75f;	// WEAPON: PWS counter-scale
+		w.trees[0].attach[1].scale = 1.0f;			// PreWEAPON: untouched sibling
+		w.trees[0].attach[2].scale = 1.0f / 0.75f;	// SHIELD: PWS counter-scale
+		w.trees[0].attach[3].scale = 1.0f;			// PreSHIELD: untouched sibling
+		w.Step();
+		Check(w.writes.empty() && w.events.empty(), "attach: sheathed idle untouched");
+
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[2].scale, 1.0f), "attach: PWS counter-scaled nodes normalized to 1.0");
+		Check(Near(w.trees[0].attach[1].scale, 1.0f) && Near(w.trees[0].attach[3].scale, 1.0f), "attach: non-compensated sibling nodes untouched");
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[0].nodes[1].scale, 1.0f), "attach: hands still enforced to 1.0");
+		Check(w.writes.size() == 4, "attach: draw writes both hands and both compensated attach nodes");
+		Check(w.Count(EventKind::AttachNormalize) == 2, "attach: one normalize log per compensated node");
+		const auto* ev = w.Find(EventKind::AttachNormalize, 0, 0);
+		Check(ev && Near(ev->a, 1.0f / 0.75f) && Near(ev->b, 1.0f), "attach: normalize logs raw and compensated scale");
+
+		w.Step();
+		Check(w.writes.empty() && w.events.empty(), "attach: steady drawn frame does not rewrite");
+
+		// PWS/SKEE re-applies the override every frame: re-normalize, don't re-log.
+		w.trees[0].attach[0].scale = 1.0f / 0.75f;
+		w.trees[0].attach[2].scale = 1.0f / 0.75f;
+		w.Step();
+		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[2].scale, 1.0f), "attach: reapplied PWS value normalized again");
+		Check(w.writes.size() == 2, "attach: reapplied PWS value rewritten");
+		Check(w.Count(EventKind::AttachNormalize) == 0, "attach: repeated normalization not re-logged");
+
+		w.active = false;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 0.75f) && Near(w.trees[0].nodes[1].scale, 0.75f), "attach: sheathe restores hands");
+		Check(Near(w.trees[0].attach[0].scale, 1.0f / 0.75f) && Near(w.trees[0].attach[2].scale, 1.0f / 0.75f), "attach: sheathe restores PWS raw value");
+		Check(w.writes.size() == 4, "attach: sheathe writes both hands and both attach nodes");
+		Check(w.Count(EventKind::AttachRestoreOwned) == 2, "attach: sheathe logs attach restore");
+	}
+
+	void TestAttachNoCumulativeDecay()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		w.trees[0].attach[0].scale = 1.0f / 0.75f;
+		w.Step();
+		for (int cycle = 0; cycle < 6; ++cycle) {
+			w.active = true;
+			w.Step();
+			Check(Near(w.trees[0].attach[0].scale, 1.0f), "attach-decay: drawn attach stays at 1.0 across cycles");
+			w.active = false;
+			w.Step();
+			Check(Near(w.trees[0].attach[0].scale, 1.0f / 0.75f), "attach-decay: sheathed attach restored to raw across cycles");
+		}
+	}
+
+	void TestAttachBowUsesPreWeapon()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		w.trees[0].attach[0].scale = 1.0f;			// WEAPON reset by PWS for bows
+		w.trees[0].attach[1].scale = 1.0f / 0.75f;	// PreWEAPON carries the bow counter-scale
+		w.Step();
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].attach[0].scale, 1.0f), "bow: WEAPON stays 1.0");
+		Check(Near(w.trees[0].attach[1].scale, 1.0f), "bow: PreWEAPON counter-scale normalized to 1.0");
+		Check(w.Count(EventKind::AttachNormalize) == 1, "bow: one normalize event");
+		const auto* ev = w.Find(EventKind::AttachNormalize, 0, 1);
+		Check(ev && Near(ev->b, 1.0f), "bow: normalize event names PreWEAPON");
+	}
+
+	void TestAttachWithoutPwsKeepsOldBehaviour()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		w.Step();
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[0].nodes[1].scale, 1.0f), "no-pws: hands enforced to 1.0");
+		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[1].scale, 1.0f), "no-pws: attach nodes stay at 1.0 (weapon becomes standard size)");
+		Check(w.writes.size() == 2, "no-pws: only hand writes");
+		Check(w.Count(EventKind::AttachNormalize) == 0, "no-pws: no attach normalize events");
+	}
+
+	void TestAttachLoadedDrawnWithoutSheathedBaseline()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		w.trees[0].attach[0].scale = 1.0f / 0.75f;
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[0].attach[0].scale, 1.0f), "attach-draw: baseline-from-draw drives normalization");
+		Check(w.Count(EventKind::BaselineFromDraw) == 2, "attach-draw: baseline captured for both hands");
+	}
+
+	void TestAttachMissingNodesDegradeGracefully()
+	{
+		MockWorld w;
+		w.BuildTree(0, 0.75f);
+		for (auto& a : w.trees[0].attach) {
+			a.present = false;
+			a.ptr = nullptr;
+		}
+		w.Step();
+		w.active = true;
+		w.Step();
+		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[0].nodes[1].scale, 1.0f), "attach-missing: hands still enforced");
+		Check(w.Count(EventKind::AttachNodesMissing) == 1, "attach-missing: warn once per tree");
+		w.Step();
+		Check(w.Count(EventKind::AttachNodesMissing) == 0, "attach-missing: no repeated warning");
 	}
 
 	// ---- randomized stress test ----
@@ -977,6 +1114,12 @@ int main()
 	TestToleranceAndTargetBaseline();
 	TestDualMagicPausesEnforcementAndFreezesBaseline();
 	TestDualMagicWithoutBaseline();
+	TestAttachCounterScaleNeutralized();
+	TestAttachNoCumulativeDecay();
+	TestAttachBowUsesPreWeapon();
+	TestAttachWithoutPwsKeepsOldBehaviour();
+	TestAttachLoadedDrawnWithoutSheathedBaseline();
+	TestAttachMissingNodesDegradeGracefully();
 	RunAllFuzz();
 
 	if (g_failures != 0) {

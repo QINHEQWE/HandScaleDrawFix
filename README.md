@@ -1,8 +1,10 @@
 # HandScaleDrawFix
 
 An SKSE64 plugin that forces the local scale of `NPC L Hand [LHnd]` and
-`NPC R Hand [RHnd]` to `1.0` while a weapon is drawn, and restores the pre-draw
-sheathed value when the weapon is put away.
+`NPC R Hand [RHnd]` to `1.0` while a weapon is drawn, restores the pre-draw
+sheathed value when the weapon is put away, and cancels XPMSSE's Proper Weapon
+Scale counter-scaling on the hand's attach nodes so the drawn weapon keeps its
+standard size instead of being double-scaled.
 
 Built in the same single-DLL + INI style as LegSeatFix. It requires only SKSE64,
 Address Library, and a skeleton that provides the `NPC L/R Hand` nodes (both the
@@ -38,12 +40,26 @@ Menu Framework dependency.
   exact sheathe frame, the restore is deferred to the first frame the node is
   visible again.
 - Player only; NPCs and followers are not touched (same scope as LegSeatFix).
-- Only the `local.scale` of the hand bone nodes is written. Position, rotation,
-  other bones, and weapon nodes are untouched.
+- Only the `local.scale` of the hand bone nodes and the four hand attach nodes
+  (`WEAPON`, `PreWEAPON`, `SHIELD`, `PreSHIELD`) is written. Position, rotation
+  and other bones are untouched.
+- XPMSSE / XPMSE Proper Weapon Scale compatibility: PWS keeps drawn items at
+  `1.0` by setting the attach nodes under the hand bones to `1/hand-scale`.
+  With the hand forced to `1.0` that counter-scale would multiply the weapon,
+  shield, bow and arrow by `1/hand-scale` on top (for a 0.75 hand, 1.333x).
+  While enforcement is active, any attach node whose scale is not `1.0` is
+  multiplied back by that hand's sheathed baseline, so the drawn item keeps the
+  same world size it had without this plugin. Attach nodes already at `1.0`
+  (PWS absent, or the non-compensated sibling node) are left alone. RaceMenu
+  weapon-scale multipliers are preserved. Attach nodes are normalized only while
+  enforcement is active and restored to the raw PWS value on sheathe, so
+  repeated draw/sheathe cycles do not accumulate scaling. Skeletons without
+  them (or without a valid hand baseline) fall back to hand-bone-only
+  behaviour.
 
 ## Requirements and compatibility
 
-- SKSE64 2.0.0+. The 1.1.1 build uses the same plugin entry, hook, and runtime
+- SKSE64 2.0.0+. The 1.2.1 build uses the same plugin entry, hook, and runtime
   dependencies as 1.0.3, which was verified at the main menu (SKSE loads the
   plugin, `dispatch message (8)` / kDataLoaded is reached, and the plugin logs
   `hooked PlayerCharacter::Update vfunc 0xAD`) on three runtimes:
@@ -58,7 +74,12 @@ Menu Framework dependency.
   1.0.3 differs from 1.0.2 only in version-resource metadata and internal
   cleanup. 1.1.0 added the magic-only exception and 1.1.1 also exempts a single
   spell with an empty off-hand; both are covered by the host-side state-machine
-  tests.
+  tests. 1.2.0 adds hand attach-node counter-scale normalization (XPMSSE PWS
+  double-scale fix); 1.2.1 restores the attach nodes to the raw PWS value on
+  sheathe so repeated draws no longer accumulate scaling. 1.2.1 was verified
+  in-game on 1.6.1170: 35 attach normalizations (`1.5655 -> 1.1741`, WEAPON /
+  PreWEAPON / SHIELD) and 34 matching restores (`1.1741 -> 1.5655`), no decay
+  across repeated draws, and no skipped restores.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).
@@ -103,13 +124,17 @@ Common lines:
 
 | Line | Meaning |
 | --- | --- |
-| `HandScaleDrawFix 1.1.1 loaded` | Plugin loaded |
+| `HandScaleDrawFix 1.2.1 loaded` | Plugin loaded |
 | `config: ... enabled=true diag=false` | Parsed INI values |
 | `hooked PlayerCharacter::Update vfunc 0xAD` | Hook installed |
 | `weapon out (3P tree): enforcing hand scale 1.000` | Draw state detected; started managing that tree |
 | `dual-wield magic readied (3P tree): hand scale left untouched` | Magic-only loadout (both hands spells, a two-handed spell, or one spell with an empty off-hand); enforcement paused and the baseline kept frozen |
 | `... no sheathed sample yet; using hand scale 0.8300 seen on draw as the restore value` | No sheathed frame was sampled for this node yet (save loaded while drawn, or the 3D tree / node rebuilt while drawn); the value seen before the first correction becomes the restore baseline |
 | `NPC R Hand [RHnd] (3P): hand scale 0.8300 -> 1.0000 while weapon is out` | First actual correction (logged once per node per draw episode; 0.8300 is a measured example, while the XPMSSE female skeleton file commonly stores 0.852) |
+| `attach node WEAPON (3P): counter-scale 1.3333 -> 1.0000` | XPMSSE PWS counter-scale on a hand attach node was cancelled by the sheathed hand baseline (0.75); logged once per attach node per draw episode |
+| `attach node WEAPON (3P): restored counter-scale 1.0000 -> 1.3333` | On sheathe the attach node was put back to the raw PWS value, so the next draw does not scale it a second time |
+| `[DIAG] attach node ... counter-scale X would be reset to Y` | With `bDiagnosticOnly=1`, a PWS counter-scale that would be cancelled |
+| `... tree: WEAPON/PreWEAPON/SHIELD/PreSHIELD nodes not found` | Skeleton has no attach nodes; weapon normalization skipped, hand-bone enforcement still runs (warned once per tree) |
 | `NPC R Hand [RHnd] (3P): corrected hand scale 47 time(s) while the weapon was out` | Summary logged on sheathe; a count > 1 means an animation or another plugin rewrote the value while drawn and this plugin overrode it every frame |
 | `NPC R Hand [RHnd] (3P): restored sheathed hand scale 1.0000 -> 0.8300` | Restored the baseline sampled before the draw (or captured from the value seen on draw) |
 | `restore skipped; node holds X, ours was Y` | On sheathe another writer had already set a third value; left untouched |
@@ -124,15 +149,17 @@ Common lines:
 
 `src/Core.h` is an SKSE-free state machine and `src/StateLogic.h` holds the pure
 decision helpers; `Main.cpp` only samples nodes, applies the writes returned by
-Core, and formats log events. `tests/StateLogicTests.cpp` covers 15 scenarios
+Core, and formats log events. `tests/StateLogicTests.cpp` covers 21 scenarios
 (basic draw/sheathe, third value on sheathe, draw-at-load and
 rebuild-while-drawn baseline capture, missing nodes, unusable (NaN) baseline
 guard, warning de-duplication, diagnostic mode, independent 1P/3P trees,
-tolerance, magic-only suppression and baseline freeze, etc.) plus a
+tolerance, magic-only suppression and baseline freeze, PWS attach-node
+normalization for weapons/shields/bows, attach-node restore on sheathe with no
+cumulative decay across repeated draws, and its fallbacks, etc.) plus a
 randomized fault-injection stress test: 2 configs x 20,000 frames each with
 random draw/sheathe, magic-only suppression, skeleton rebuilds, missing
 nodes, per-frame animation rewrites, external values, and diagnostic mode -
-about 277,869 assertions in total. Both Debug and Release configurations pass.
+about 277,972 assertions in total. Both Debug and Release configurations pass.
 
 ## Build
 
