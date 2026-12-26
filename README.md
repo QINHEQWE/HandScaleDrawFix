@@ -74,12 +74,11 @@ Menu Framework dependency.
   1.0.3 differs from 1.0.2 only in version-resource metadata and internal
   cleanup. 1.1.0 added the magic-only exception and 1.1.1 also exempts a single
   spell with an empty off-hand; both are covered by the host-side state-machine
-  tests. 1.2.0 adds hand attach-node counter-scale normalization (XPMSSE PWS
-  double-scale fix); 1.2.1 restores the attach nodes to the raw PWS value on
-  sheathe so repeated draws no longer accumulate scaling. 1.2.1 was verified
-  in-game on 1.6.1170: 35 attach normalizations (`1.5655 -> 1.1741`, WEAPON /
-  PreWEAPON / SHIELD) and 34 matching restores (`1.1741 -> 1.5655`), no decay
-  across repeated draws, and no skipped restores.
+  tests. 1.2.1 adds hand attach-node counter-scale normalization (XPMSSE PWS
+  double-scale fix) and restores the attach nodes to their raw PWS value on
+  sheathe. 1.2.1 was verified in-game on 1.6.1170: 35 attach normalizations
+  (`1.5655 -> 1.1741`, WEAPON / PreWEAPON / SHIELD) and matching restores
+  (`1.1741 -> 1.5655`), with no skipped restores.
 - Address Library for SKSE Plugins.
 - A skeleton that provides `NPC L Hand [LHnd]` and `NPC R Hand [RHnd]` (vanilla,
   XPMSSE, 3BA, and UBE skeletons all do).

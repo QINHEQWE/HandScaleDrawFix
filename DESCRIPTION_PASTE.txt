@@ -70,8 +70,7 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
-1.2.1 - Restores the hand attach nodes to their raw PWS value on sheathe, fixing cumulative shrinking across repeated draw/sheathe cycles.
-1.2.0 - Cancels XPMSSE Proper Weapon Scale's 1/hand counter-scaling on the hand attach nodes while enforcement is active, fixing weapons/shields/bows being double-scaled (e.g. 1.333x at 0.75 hand scale) when a weapon is drawn.
+1.2.1 - Fixed weapons, shields, bows and arrows becoming much larger than normal (including a huge, misaligned bow) when used together with XPMSSE. The hand scale fix now works together with XPMSSE Proper Weapon Scale instead of scaling weapons twice.
 1.1.1 - A single spell in one hand with the other hand empty is also exempt from the 1.0 enforcement.
 1.1.0 - Magic-only loadouts (spells in both hands, or a two-handed spell) are left untouched instead of being forced to 1.0. A weapon or shield in one hand plus magic in the other still enforces both hands.
 1.0.3 - Version resource metadata (CompanyName, LegalCopyright) and internal cleanup; no behaviour change.
