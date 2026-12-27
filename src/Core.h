@@ -284,11 +284,12 @@ namespace HandScaleDrawFix::Core
 			StepAttach(a_treeIndex, a_cfg, a_active, tree, a_sample, a_writes, a_events);
 		}
 
-		// XPMSSE's Proper Weapon Scale script keeps drawn items at 1.0 by setting the
-		// hand-child attach nodes to 1/hand-scale. Because this plugin forces the hand
-		// to 1.0, that leaves the weapon/shield/bow scaled by 1/hand-scale on top.
-		// While enforcement is active, multiply each compensated attach node back by
-		// the sheathed hand baseline so the item stays at its baseline world size.
+		// XPMSSE's Proper Weapon Scale script keeps drawn items scaled by setting the
+		// hand-child attach nodes to 1/hand-scale (and over-compensates at custom
+		// hand sizes). Because this plugin forces the hand to 1.0, that leaves the
+		// weapon/shield/bow scaled up on top. While enforcement is active, force any
+		// non-1.0 attach node to 1.0 so drawn items match their standard and
+		// sheathed size.
 		void StepAttach(int a_treeIndex, const FrameConfig& a_cfg, bool a_active, TreeState& tree, const TreeSample& a_sample,
 			std::vector<Write>& a_writes, std::vector<Event>& a_events)
 		{
@@ -341,12 +342,11 @@ namespace HandScaleDrawFix::Core
 				if (!hand.hasBaseline || !StateLogic::IsUsableScale(hand.baselineScale)) {
 					continue;
 				}
-				const float baseline = hand.baselineScale;
 
 				// If the node still holds our value, the underlying raw value is the one
 				// we recorded; otherwise this frame's value is the raw one.
 				const float raw = (st.wrote && StateLogic::NearlyEqual(current, st.lastWritten, kEpsilon)) ? st.lastRaw : current;
-				const float desired = StateLogic::NeutralizeCounterScale(raw, baseline, kEpsilon);
+				const float desired = StateLogic::NormalizeAttachScale(raw, kEpsilon);
 
 				if (a_cfg.diagnosticOnly) {
 					if (!st.diagLogged && StateLogic::ShouldWriteScale(current, desired, kEpsilon)) {

@@ -27,18 +27,20 @@ namespace HandScaleDrawFix::StateLogic
 	// hand bones (WEAPON / PreWEAPON / SHIELD / PreSHIELD) by 1/hand-scale so a
 	// drawn item keeps its vanilla 1.0 size while the hand bone is smaller. Once
 	// this plugin forces the hand bone to 1.0, that counter-scale doubles the item
-	// up. Undo it by multiplying the attach node back by the sheathed hand
-	// baseline. A node that already sits at ~1.0 is not counter-scaled (PWS absent,
-	// or the non-compensated sibling node) and must be left untouched.
-	inline float NeutralizeCounterScale(float a_attachScale, float a_handBaseline, float a_epsilon) noexcept
+	// up, and with a custom hand size PWS also over-compensates. Force any
+	// non-1.0 attach node back to 1.0 so drawn weapons/shields/bows match their
+	// standard (and sheathed) size. A node already at ~1.0 (no PWS, or the
+	// non-compensated sibling node) is left untouched. RaceMenu weapon-size
+	// multipliers on these nodes are intentionally ignored (weapons are fixed to 1.0).
+	inline float NormalizeAttachScale(float a_attachScale, float a_epsilon) noexcept
 	{
-		if (!IsUsableScale(a_attachScale) || !IsUsableScale(a_handBaseline)) {
+		if (!IsUsableScale(a_attachScale)) {
 			return a_attachScale;
 		}
 		if (NearlyEqual(a_attachScale, 1.0f, a_epsilon)) {
 			return a_attachScale;
 		}
-		return a_attachScale * a_handBaseline;
+		return 1.0f;
 	}
 
 	// Only undo a value that is still the one we wrote. If an animation or

@@ -710,42 +710,41 @@ namespace
 		Check(!IsDualMagic(false, false, true, true, false), "logic: empty hands are not magic-only");
 		Check(!IsDualMagic(false, false, false, false, true), "logic: two-handed flag without a spell is ignored");
 
-		Check(Near(NeutralizeCounterScale(1.0f / 0.75f, 0.75f, eps), 1.0f), "logic: PWS 1/hand counter-scale is cancelled by the hand baseline");
-		Check(Near(NeutralizeCounterScale(1.0f / 0.85f, 0.85f, eps), 1.0f), "logic: counter-scale at another baseline cancels");
-		Check(Near(NeutralizeCounterScale(1.0f, 0.75f, eps), 1.0f), "logic: a node at 1.0 is not counter-scaled and stays untouched");
-		Check(Near(NeutralizeCounterScale(1.6f, 0.75f, eps), 1.2f), "logic: RaceMenu weapon scale survives the cancellation");
-		Check(Near(NeutralizeCounterScale(1.333f, 1.0f, eps), 1.333f), "logic: baseline 1.0 leaves compensated node as-is");
-		Check(Near(NeutralizeCounterScale(1.333f, 0.0f, eps), 1.333f), "logic: invalid baseline returns raw");
-		Check(Near(NeutralizeCounterScale(0.0f, 0.75f, eps), 0.0f), "logic: invalid raw returns raw");
+		Check(Near(NormalizeAttachScale(1.5655f, eps), 1.0f), "logic: PWS over-compensated attach scale is forced to 1.0");
+		Check(Near(NormalizeAttachScale(1.0f / 0.75f, eps), 1.0f), "logic: PWS 1/hand attach scale is forced to 1.0");
+		Check(Near(NormalizeAttachScale(2.0f, eps), 1.0f), "logic: larger weapon-scaler multiplier is forced to 1.0");
+		Check(Near(NormalizeAttachScale(1.0f, eps), 1.0f), "logic: a node already at 1.0 stays 1.0");
+		Check(Near(NormalizeAttachScale(0.0f, eps), 0.0f), "logic: invalid attach scale returns raw");
+		Check(std::isnan(NormalizeAttachScale(std::nanf(""), eps)), "logic: NaN attach scale returns raw");
 	}
 
 	void TestAttachCounterScaleNeutralized()
 	{
 		MockWorld w;
 		w.BuildTree(0, 0.75f);
-		w.trees[0].attach[0].scale = 1.0f / 0.75f;	// WEAPON: PWS counter-scale
-		w.trees[0].attach[1].scale = 1.0f;			// PreWEAPON: untouched sibling
-		w.trees[0].attach[2].scale = 1.0f / 0.75f;	// SHIELD: PWS counter-scale
-		w.trees[0].attach[3].scale = 1.0f;			// PreSHIELD: untouched sibling
+		w.trees[0].attach[0].scale = 1.5655f;	// WEAPON: PWS over-compensated counter-scale
+		w.trees[0].attach[1].scale = 1.0f;		// PreWEAPON: untouched sibling
+		w.trees[0].attach[2].scale = 1.5655f;	// SHIELD: PWS over-compensated counter-scale
+		w.trees[0].attach[3].scale = 1.0f;		// PreSHIELD: untouched sibling
 		w.Step();
 		Check(w.writes.empty() && w.events.empty(), "attach: sheathed idle untouched");
 
 		w.active = true;
 		w.Step();
-		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[2].scale, 1.0f), "attach: PWS counter-scaled nodes normalized to 1.0");
+		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[2].scale, 1.0f), "attach: PWS counter-scaled nodes forced to 1.0");
 		Check(Near(w.trees[0].attach[1].scale, 1.0f) && Near(w.trees[0].attach[3].scale, 1.0f), "attach: non-compensated sibling nodes untouched");
 		Check(Near(w.trees[0].nodes[0].scale, 1.0f) && Near(w.trees[0].nodes[1].scale, 1.0f), "attach: hands still enforced to 1.0");
 		Check(w.writes.size() == 4, "attach: draw writes both hands and both compensated attach nodes");
 		Check(w.Count(EventKind::AttachNormalize) == 2, "attach: one normalize log per compensated node");
 		const auto* ev = w.Find(EventKind::AttachNormalize, 0, 0);
-		Check(ev && Near(ev->a, 1.0f / 0.75f) && Near(ev->b, 1.0f), "attach: normalize logs raw and compensated scale");
+		Check(ev && Near(ev->a, 1.5655f) && Near(ev->b, 1.0f), "attach: normalize logs raw and forced 1.0");
 
 		w.Step();
 		Check(w.writes.empty() && w.events.empty(), "attach: steady drawn frame does not rewrite");
 
 		// PWS/SKEE re-applies the override every frame: re-normalize, don't re-log.
-		w.trees[0].attach[0].scale = 1.0f / 0.75f;
-		w.trees[0].attach[2].scale = 1.0f / 0.75f;
+		w.trees[0].attach[0].scale = 1.5655f;
+		w.trees[0].attach[2].scale = 1.5655f;
 		w.Step();
 		Check(Near(w.trees[0].attach[0].scale, 1.0f) && Near(w.trees[0].attach[2].scale, 1.0f), "attach: reapplied PWS value normalized again");
 		Check(w.writes.size() == 2, "attach: reapplied PWS value rewritten");
@@ -754,7 +753,7 @@ namespace
 		w.active = false;
 		w.Step();
 		Check(Near(w.trees[0].nodes[0].scale, 0.75f) && Near(w.trees[0].nodes[1].scale, 0.75f), "attach: sheathe restores hands");
-		Check(Near(w.trees[0].attach[0].scale, 1.0f / 0.75f) && Near(w.trees[0].attach[2].scale, 1.0f / 0.75f), "attach: sheathe restores PWS raw value");
+		Check(Near(w.trees[0].attach[0].scale, 1.5655f) && Near(w.trees[0].attach[2].scale, 1.5655f), "attach: sheathe restores PWS raw value");
 		Check(w.writes.size() == 4, "attach: sheathe writes both hands and both attach nodes");
 		Check(w.Count(EventKind::AttachRestoreOwned) == 2, "attach: sheathe logs attach restore");
 	}

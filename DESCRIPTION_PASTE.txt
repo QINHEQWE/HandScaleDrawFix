@@ -8,7 +8,7 @@ Vanilla Skyrim gives female characters slightly smaller hand bones than male cha
 
 WHAT THIS DOES
 
-While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] and NPC R Hand [RHnd] on both the third-person and first-person skeletons. It also cancels XPMSSE's Proper Weapon Scale counter-scaling on the hand attach nodes (WEAPON / PreWEAPON / SHIELD / PreSHIELD): PWS keeps drawn items at standard size by setting those nodes to 1/hand-scale, which would otherwise double-scale every weapon, shield, bow and arrow once the hand is forced to 1.0. The attach nodes are restored to their raw PWS value when the weapon is sheathed, so repeated draw/sheathe cycles never accumulate scaling. Attach nodes that are already at 1.0 are left untouched, so setups without PWS keep the same behaviour as before.
+While a weapon is out, the plugin writes local scale 1.0 to NPC L Hand [LHnd] and NPC R Hand [RHnd] on both the third-person and first-person skeletons. It also overrides XPMSSE's Proper Weapon Scale counter-scaling on the hand attach nodes (WEAPON / PreWEAPON / SHIELD / PreSHIELD): PWS scales drawn items by setting those nodes to 1/hand-scale (and over-compensates at custom hand sizes), which would double-scale every weapon, shield, bow and arrow once the hand is forced to 1.0. While a weapon is out, any non-1.0 attach node is forced back to 1.0, so weapons, shields and bows keep their standard vanilla size and match their sheathed size. RaceMenu weapon-size multipliers on those attach nodes are ignored while a weapon is drawn. Attach nodes that are already at 1.0 are left untouched, and they are restored to their raw PWS value on sheathe.
 
 "Weapon out" covers the whole draw / drawn / sheathe window: kWantToDraw, kDrawing, kDrawn, kWantToSheathe and kSheathing. The write runs right after PlayerCharacter::Update, so it is the last hand-scale write of the frame. If an animation or another plugin rewrites the hand scale while the weapon is out, the plugin puts it back to 1.0 on the next frame.
 
@@ -70,7 +70,7 @@ Copyright (C) 2026 QINHEQWE. Distributed WITHOUT ANY WARRANTY.
 
 VERSION HISTORY
 
-1.2.1 - Fixed weapons, shields, bows and arrows becoming much larger than normal (including a huge, misaligned bow) when used together with XPMSSE. The hand scale fix now works together with XPMSSE Proper Weapon Scale instead of scaling weapons twice.
+1.2.2 - Fixed weapons, shields, bows and arrows becoming larger than normal when used together with XPMSSE. Drawn weapons now always keep their standard vanilla size and match their sheathed size, even with a custom hand size.
 1.1.1 - A single spell in one hand with the other hand empty is also exempt from the 1.0 enforcement.
 1.1.0 - Magic-only loadouts (spells in both hands, or a two-handed spell) are left untouched instead of being forced to 1.0. A weapon or shield in one hand plus magic in the other still enforces both hands.
 1.0.3 - Version resource metadata (CompanyName, LegalCopyright) and internal cleanup; no behaviour change.
